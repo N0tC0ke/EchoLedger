@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+*.bak
+*.log
+
+WTF/
+SavedVariables/
+*.ttf
+*.mpq
+*.MPQ
+*.dmp
+.env*
+*.zip
+!release/EchoLedger.zip

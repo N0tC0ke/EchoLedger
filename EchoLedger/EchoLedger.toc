@@ -1,0 +1,10 @@
+## Interface: 30300
+## Title: Echo Ledger
+## Author: C0ke
+## Notes: Character HUD, combat meters, inventory, groups and dungeon rewards. Open /ledger for settings.
+## OptionalDeps: EbonAPI, ProjectEbonhold
+## SavedVariablesPerCharacter: EchoLedgerSnapshot, EchoLedgerFights
+Catalog.lua
+EchoLedger.lua
+Live.lua
+Layout.lua

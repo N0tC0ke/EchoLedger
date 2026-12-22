@@ -1,0 +1,3 @@
+<Bindings>
+    <Binding name="CLICK EchoLedgerNextEnemy:LeftButton" header="ECHOLEDGERTARGET"/>
+</Bindings>
