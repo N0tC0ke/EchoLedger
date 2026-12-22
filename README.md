@@ -4,7 +4,7 @@
 
 [Download EchoLedger.zip](release/EchoLedger.zip?raw=1) · [Installation](#install-or-update) · [Screenshots](#screenshots) · [Commands](#during-play) · [Release notes](CHANGELOG.md)
 
-![Combat meter and minimap in Ashenvale](screenshots/Overview.png)
+[![Echo Ledger in Ashenvale at night](screenshots/Ashenvale.png)](screenshots/Ashenvale.png)
 
 Echo Ledger brings your combat meter, action bars, inventory, chat and dungeon objectives into one in-game layout. Open **`/ledger`** to preview a change, save a preset or restore the original UI. Each character keeps separate settings.
 
@@ -24,15 +24,29 @@ The ZIP contains six code and manifest files plus three TGA textures. Restart th
 
 ## Screenshots
 
-These are in-game captures from development builds. Some controls have since been refined.
+The HUD shown here is a level 35 Shaman in Ashenvale. Click any image for the full-size view.
 
-| Combat meter | Layout editor |
+[![Full Shaman HUD with chat, totems, action bars, inventory and combat meter](screenshots/Shaman-HUD.jpg)](screenshots/Shaman-HUD.jpg)
+
+[Wide view of the combat meter and minimap](screenshots/Overview.png)
+
+| Combat meter | Minimap and currencies |
 | --- | --- |
-| ![Damage sources and combat tabs](screenshots/Combat.png) | ![Minimap controls and panel selection](screenshots/Editor.png) |
-| **Inventory** | **Minimap and currencies** |
-| ![Bag filters and favorites](screenshots/Inventory.png) | ![Menu buttons, coordinates, Soul Ash and coins](screenshots/Minimap.png) |
+| [![Damage by source, event counts and share of total damage](screenshots/Combat.png)](screenshots/Combat.png) | [![Menu shortcuts, Ashenvale map, Soul Ash, shards and coins](screenshots/Minimap.png)](screenshots/Minimap.png) |
 
-![Action bars, Shaman totems and experience](screenshots/ActionBars.png)
+### Action bars and totems
+
+[![Shaman totem controls, three action bars and level progress](screenshots/ActionBars.png)](screenshots/ActionBars.png)
+
+### Inventory
+
+[![Inventory sorted by newest with filters, favorites and pinned items](screenshots/Inventory.png)](screenshots/Inventory.png)
+
+### Layout editor
+
+This earlier view shows the minimap settings and live preview controls.
+
+[![Layout editor with minimap size, scale and opacity controls](screenshots/Editor.png)](screenshots/Editor.png)
 
 ## Set up the HUD
 
