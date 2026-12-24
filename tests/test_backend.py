@@ -1,4 +1,5 @@
 """Regression checks for character state, combat attribution and world changes."""
+from hud_loader import load_layout
 from test_layout import vm, Path
 
 vm.execute("""
@@ -14,7 +15,7 @@ function GetSpellInfo(id)return "Spell "..id end
 function UnitPowerType()return 0 end
 function GetCombatRatingBonus()return 3 end
 """)
-vm.execute(Path("EchoLedger/Layout.lua").read_text(encoding="utf-8-sig"))
+load_layout(vm)
 vm.execute("""
 local driver=frames[#frames]
 driver.scripts.OnEvent()

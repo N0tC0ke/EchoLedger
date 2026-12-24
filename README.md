@@ -1,6 +1,6 @@
 # Echo Ledger
 
-**v2.1.0** · **A customizable HUD for Project Ebonhold** · WoW 3.3.5a · Interface 30300 · By **C0ke**
+**v2.1.1** · **A customizable HUD for Project Ebonhold** · WoW 3.3.5a · Interface 30300 · By **C0ke**
 
 [Download EchoLedger.zip](release/EchoLedger.zip?raw=1) · [Installation](#install-or-update) · [Screenshots](#screenshots) · [Commands](#during-play) · [Release notes](CHANGELOG.md)
 
@@ -12,6 +12,22 @@ Echo Ledger brings your combat meter, action bars, inventory, chat and dungeon o
 - **HUD** — Move, resize and dock panels. Customize unit frames, nameplates, class controls, cooldowns and auras.
 - **Inventory** — Search, filter and sort items. Pin specific items to protect matching copies at vendors. Use the Affix tab for special gear.
 - **Dungeons** — Follow boss progress and rewards. Hover over a boss to browse possible drops.
+
+## Customize with AI
+
+Open a copy of this repository in your coding assistant. Replace the brackets and paste this prompt.
+
+```text
+Read AGENTS.md and the module map in https://github.com/N0tC0ke/EchoLedger.
+Change [feature] so [desired behavior]. Keep my existing settings and fights.
+Add a regression test, run python -B -X utf8 tools/check.py --package,
+and tell me what passed and what still needs an in-game check.
+Give me the install ZIP and installation steps. Keep my changes local.
+```
+
+For example, try “Make the party DPS label turn gold above 1,000 DPS and let me change the threshold in settings.” Keep your account files and SavedVariables private.
+
+[Module map](docs/ARCHITECTURE.md) · [API reference](docs/API.md) · [Contributing](CONTRIBUTING.md) · [Automated checks](https://github.com/N0tC0ke/EchoLedger/actions)
 
 ## New in 2.1
 
@@ -33,7 +49,7 @@ Echo Ledger brings your combat meter, action bars, inventory, chat and dungeon o
 3. Enable Echo Ledger at character selection. Keep the client's ProjectEbonhold and EbonAPI modules enabled for live Echoes, server features and dungeon objectives.
 4. Sign in, type `/ledger`, and save a preset before making major changes. For an update to already loaded Lua files, use `/reload`.
 
-The ZIP contains six code and manifest files plus three TGA textures. Restart the client once after adding new textures so the client can discover them. It excludes character data and proprietary fonts. The UI can use local `consola.ttf` and `consolab.ttf` files or the game's fonts.
+The ZIP contains the Lua modules in their UI subfolder, root scripts, manifest, bindings and three TGA textures. Keep the UI subfolder intact. Fully restart WoW after updating to 2.1.1 so the client reads the new manifest. It excludes character data and proprietary fonts. The UI can use local `consola.ttf` and `consolab.ttf` files or the game's fonts.
 
 ## Screenshots
 

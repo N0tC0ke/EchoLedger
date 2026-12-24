@@ -1,7 +1,7 @@
+from hud_loader import load_layout
 from pathlib import Path
 from test_customization import vm
 
-layout = Path("EchoLedger/Layout.lua").read_text(encoding="utf-8-sig")
 vm.execute("""
 local types={WARRIOR=1,DEATHKNIGHT=6,ROGUE=3,DRUID=3}
 function UnitClass()return CLASS,CLASS end
@@ -36,7 +36,7 @@ for cls, first in dict(HUNTER=3044, WARLOCK=172, DRUID=774, DEATHKNIGHT=49576,
     forms=(CLASS=="WARRIOR" or CLASS=="DRUID" or CLASS=="PALADIN") and 3 or 0
     EchoLedgerFights=nil
     """)
-    vm.execute(layout)
+    load_layout(vm)
     vm.execute("""
     local driver=frames[#frames];driver.scripts.OnEvent()
     local cmd=SlashCmdList.ECHOLEDGERPANEL

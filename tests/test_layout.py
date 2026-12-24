@@ -1,3 +1,4 @@
+from hud_loader import load_layout
 from test_live import vm,Path
 vm.execute("""
 function UIParent:GetWidth()return 1366 end
@@ -51,7 +52,7 @@ UnitPower=UnitHealth;UnitPowerMax=UnitHealth;UnitHealthMax=UnitHealth
 GetSpellBonusDamage=UnitHealth;GetSpellBonusHealing=UnitHealth
 function UnitName()return "Test" end
 """)
-vm.execute(Path('EchoLedger/Layout.lua').read_text(encoding="utf-8-sig"))
+load_layout(vm)
 vm.execute("""
 local d=frames[#frames]
 d.scripts.OnEvent()
@@ -135,7 +136,7 @@ function GetCombatRatingBonus(i)assert(i==18 or i==6);return 3 end
 function GetDodgeChance()return 21 end
 function GetParryChance()return 7 end
 """)
-vm.execute(Path('EchoLedger/Layout.lua').read_text(encoding="utf-8-sig"))
+load_layout(vm)
 vm.execute("""
 local d=frames[#frames]
 d.scripts.OnEvent()

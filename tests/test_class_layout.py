@@ -1,4 +1,5 @@
 """Exercise individual class HUD elements and cross-character Apply/Cancel."""
+from hud_loader import load_layout
 from test_panels import vm
 
 vm.execute("""
@@ -51,7 +52,7 @@ function UnitClass()return "Rogue","ROGUE" end
 EchoLedgerFights=nil
 """)
 from pathlib import Path
-vm.execute(Path("EchoLedger/Layout.lua").read_text(encoding="utf-8-sig"))
+load_layout(vm)
 vm.execute("""
 frames[#frames].scripts.OnEvent()
 local f=EchoLedgerClass_ROGUE_resource

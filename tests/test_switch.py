@@ -18,8 +18,8 @@ for stock in (True, False):
         return f
     end
     """)
-    for file in ("Catalog", "EchoLedger", "Live", "Layout"):
-        vm.execute(Path("EchoLedger",file+".lua").read_text(encoding="utf-8-sig"),"EchoLedger")
+    from hud_loader import load_addon
+    load_addon(vm)
     vm.globals().stock=stock
     vm.execute("""
     local f=frames[1]

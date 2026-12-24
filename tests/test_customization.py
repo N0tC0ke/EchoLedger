@@ -1,3 +1,4 @@
+from hud_loader import load_layout
 from test_layout import vm,Path
 vm.execute("""
 local function noop() end
@@ -124,7 +125,7 @@ C_NamePlate={GetNamePlateForUnit=function(u)return plate end}
 UnitGetTotalAbsorbs=nil
 DragonUI={UnitFrameLayersKit={heal={GetHealAmount=function()return 200 end},absorb={Unit_Total=function()return 88 end}}}
 """)
-vm.execute(Path('EchoLedger/Layout.lua').read_text(encoding="utf-8-sig"))
+load_layout(vm)
 vm.execute("""
 local d=frames[#frames]
 d.scripts.OnEvent()

@@ -1,4 +1,5 @@
 """Session privacy, opt-in saved history and transition-only automatic resets."""
+from hud_loader import load_layout
 from test_layout import vm, Path
 
 vm.execute("""
@@ -10,7 +11,7 @@ function GetNumPartyMembers()return count end
 function GetNumRaidMembers()return 0 end
 function GetSpellInfo(id)return "Spell "..id end
 """)
-vm.execute(Path("EchoLedger/Layout.lua").read_text(encoding="utf-8-sig"))
+load_layout(vm)
 vm.execute("""
 local driver=frames[#frames]
 local function enter(kind)driver.scripts.OnEvent(nil,kind or "PLAYER_ENTERING_WORLD") end

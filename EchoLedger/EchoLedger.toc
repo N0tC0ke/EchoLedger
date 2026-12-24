@@ -1,6 +1,6 @@
 ## Interface: 30300
 ## Title: Echo Ledger
-## Version: 2.1.0
+## Version: 2.1.1
 ## Author: C0ke
 ## Notes: Character HUD, combat meters, inventory, groups and dungeon rewards. Open /ledger for settings.
 ## OptionalDeps: EbonAPI, ProjectEbonhold
@@ -10,3 +10,37 @@ Catalog.lua
 EchoLedger.lua
 Live.lua
 Layout.lua
+UI\Core.lua
+UI\Meter.lua
+UI\Defaults.lua
+UI\Units.lua
+UI\Totems.lua
+UI\ActionBars.lua
+UI\Auras.lua
+UI\Nameplates.lua
+UI\QuestsAndVitals.lua
+UI\Placement.lua
+UI\NativeHUD.lua
+UI\Skins.lua
+UI\Chat.lua
+UI\Reports.lua
+UI\ChatView.lua
+UI\HUDRows.lua
+UI\Shortcuts.lua
+UI\Character.lua
+UI\Spellbook.lua
+UI\Trees.lua
+UI\Collections.lua
+UI\Menu.lua
+UI\Inventory.lua
+UI\DungeonsAndMap.lua
+UI\Groups.lua
+UI\Editor.lua
+UI\PresetsAndHome.lua
+UI\EditorControls.lua
+UI\ClassHUD.lua
+UI\Settings.lua
+UI\Editing.lua
+UI\Runtime.lua
+UI\Diagnostics.lua
+UI\Bootstrap.lua

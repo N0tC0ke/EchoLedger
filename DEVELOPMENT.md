@@ -2,14 +2,15 @@
 
 ## Code map
 
-WoW reads [EchoLedger.toc](EchoLedger/EchoLedger.toc) in order. The client also loads [Bindings.xml](EchoLedger/Bindings.xml) for the next-enemy binding.
+WoW reads [EchoLedger.toc](EchoLedger/EchoLedger.toc) in order. The client also loads [Bindings.xml](EchoLedger/Bindings.xml) for the next-enemy, stock switch and quick-bind commands.
 
 | File | Responsibility |
 | --- | --- |
 | [Catalog.lua](EchoLedger/Catalog.lua) | Talent IDs, tree positions, passive ranks and the compact offline boss index. |
 | [EchoLedger.lua](EchoLedger/EchoLedger.lua) | Reads learned talents, validates position and class, and writes the manual `EchoLedgerSnapshot`. |
 | [Live.lua](EchoLedger/Live.lua) | Owns combat events, Echo ownership, proc counts, threat samples, fight summaries, status commands and Rogue card scores. |
-| [Layout.lua](EchoLedger/Layout.lua) | Owns the meter, HUD modules, native UI handoff, layout drafts, presets, dungeon views and performance reporting. |
+| [Layout.lua](EchoLedger/Layout.lua) | Quest guard and deferred UI registration. |
+| [UI modules](EchoLedger/UI) | [Module map and diagrams](docs/ARCHITECTURE.md) and [runtime contracts](docs/API.md). |
 
 **HUD artwork.** Run `python -B tools/build_media.py` with Pillow 11.3.0 to regenerate the checked-in textures. Controls uses 128 px cells in atlas order gear, help, close, reset, minus, plus. Keep the two unused cells transparent. Prism and Aurora are neutral 512 × 64 bar fills tinted by the HUD. Only the TGA files ship with the addon. Test both textures and glyph hover after a full client restart.
 

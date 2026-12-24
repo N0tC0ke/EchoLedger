@@ -1,4 +1,5 @@
 """Secure class HUD bindings, editor isolation, combat deferral and pet state."""
+from hud_loader import load_layout
 from pathlib import Path
 from test_panels import vm
 
@@ -138,11 +139,10 @@ end
 """)
 
 vm.execute("PetActionButton10=nil")
-layout = Path("EchoLedger/Layout.lua").read_text(encoding="utf-8-sig")
 for name in ("DRUID","WARRIOR","PALADIN","HUNTER","WARLOCK","MAGE","DEATHKNIGHT","ROGUE","PRIEST"):
     vm.globals().testClass = name
     vm.execute("EchoLedgerFights=nil")
-    vm.execute(layout)
+    load_layout(vm)
     vm.execute("""
     frames[#frames].scripts.OnEvent()
     enableControls()

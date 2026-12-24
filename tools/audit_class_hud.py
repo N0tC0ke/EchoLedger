@@ -9,7 +9,7 @@ import mpyq
 
 root = Path(__file__).resolve().parents[1]
 game = Path(os.environ["EBONHOLD_DIR"]) / "Data"
-layout = (root / "EchoLedger/Layout.lua").read_text(encoding="utf-8-sig")
+layout = (root / "EchoLedger/UI/Defaults.lua").read_text(encoding="utf-8-sig")
 
 
 def records(patch, table, columns):

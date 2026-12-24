@@ -1,3 +1,9 @@
+# Echo Ledger 2.1.1
+
+- Split Layout.lua into 34 modules. Keep the entire EchoLedger/UI folder and fully restart WoW after upgrading. Existing saved settings and fight formats are unchanged.
+- Added manifest-based tests, module dependency checks and tested ZIP builds on pushes and pull requests.
+- Added a customization prompt, architecture diagrams, API reference and contribution guide.
+
 # Echo Ledger 2.1.0
 
 **Echo Ledger 2.1.0** for Project Ebonhold · WoW 3.3.5a · Interface 30300 · C0ke
