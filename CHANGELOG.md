@@ -1,3 +1,46 @@
+# Echo Ledger 2.1.0
+
+**Echo Ledger 2.1.0** for Project Ebonhold · WoW 3.3.5a · Interface 30300 · C0ke
+
+**Upgrading from v2.0.0?** Combat history is now session-only by default. To resume your existing archive and save future fights, open the meter cog and turn on **Save to disk** outside combat. Switching modes keeps the two histories separate. Temporary fights expire at reload or logout. Layouts, favorites and settings still save normally.
+
+## Inventory and selling
+
+- See **BoE**, **BoP** and **SB** on individual items. Each badge has its own visibility and color. Choose labels, letters or dots and adjust size and placement. Search for `boe`, `bop` or `soulbound`.
+- Binding checks follow each bag slot, even when two copies have identical links. When the client only reports Soulbound, the badge shows SB. Moving an item or opening a merchant refreshes the check.
+- The **AH** tab shows potential auction gear. Filter by unbound gear or BoE only, choose a minimum quality and optionally include favorites. The server decides final eligibility.
+- **Protect BoE** starts on and works independently of badge visibility. It blocks merchant clicks through Ledger bags. It cannot cover other addons, macros or native bags.
+- Right-click an item outside combat and trading windows to favorite or unfavorite all matching copies, use the item or delete a stack. Favorites follow the exact item ID, including future pickups. Other food and items in the same category stay separate.
+- Favorites cannot be deleted from the item menu. Deleting a stack requires confirmation and a fresh slot check. Changing the item cancels the action. Hide Delete or disable the menu in Inventory settings. At merchants, right-click still sells unprotected items.
+
+## Combat reports
+
+- Open **Report** or `/ledger report` to graph damage, effective healing, damage taken and procs. Compare the timeline with **By stage**. The bright bar marks the peak, the white line marks the average and gold identifies bosses in stage view.
+- Hover for interval totals or click a bar to draft a summary in chat. You decide when to send it.
+- Timelines start at one-second resolution and combine intervals as fights grow. Each chart uses at most 60 columns. Older reports without samples and reports with unusable timing metadata fall back to stage bars.
+- Reports show **Session** or **Saved** so you can see which history you are browsing.
+
+## Party DPS and meter settings
+
+- A DPS column beside party frames shows each member’s observed damage rate. Gold highlights the highest rate. Hover a member for damage and DPS. In **Party & raid → Party**, change the column width, hide it or keep the last fight visible.
+- Damage includes recognized pets and summons, subtracts overkill and follows the character when party slots change. Fixed lost credit for pre-pull totems on roster refresh. Numbers cover your combat window and depend on combat log range.
+- The meter cog and **Combat → Meter** offer independent resets for entering dungeons, raids, battlegrounds or arenas, and joining a group. All reset options start off. Repeated zone notifications and roster changes within a group leave the meter alone. Resets preserve reports.
+- Session mode keeps the latest 30 reports in memory without appending fight records or proc totals to disk. The save preference stays outside visual presets.
+
+## Testing
+
+68 automated test files passed, including local client checks. Simulations covered 36,000 hits in an hour, 300 graph switches, 240 randomized encounters, 150 session-only fights, interrupted deletion, duplicate item links, pet ownership and automatic resets. Live gameplay testing is still pending.
+
+## Installation
+
+Download **EchoLedger-v2.1.0.zip** from Assets. Close WoW, extract the EchoLedger folder into `Interface\AddOns` and restart. Keep your SavedVariables and any optional local fonts. Leave ProjectEbonhold and EbonAPI enabled.
+
+[Compare with v2.0.0](https://github.com/N0tC0ke/EchoLedger/compare/v2.0.0...v2.1.0)
+
+**ZIP SHA-256** · `cd77bda7a588aa1cd28b3fd81a1fb44ab214976637ff829414819485b7ded3f7`
+
+---
+
 # Echo Ledger 2.0.0
 
 **Echo Ledger 2.0.0** for Project Ebonhold · WoW 3.3.5a · Interface 30300 · C0ke

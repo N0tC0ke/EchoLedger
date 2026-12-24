@@ -1,5 +1,7 @@
 from test_ledger import vm,Path
 vm.execute("""
+-- Exercise persistent archives explicitly. Session-only behavior has a separate fixture.
+EchoLedgerFights={meter={saveCombat=true}}
 UIParent={GetHeight=function()return 768 end}
 frames={}
 function CreateFrame()

@@ -1,6 +1,6 @@
 # Echo Ledger
 
-**v2.0.0** · **A customizable HUD for Project Ebonhold** · WoW 3.3.5a · Interface 30300 · By **C0ke**
+**v2.1.0** · **A customizable HUD for Project Ebonhold** · WoW 3.3.5a · Interface 30300 · By **C0ke**
 
 [Download EchoLedger.zip](release/EchoLedger.zip?raw=1) · [Installation](#install-or-update) · [Screenshots](#screenshots) · [Commands](#during-play) · [Release notes](CHANGELOG.md)
 
@@ -13,12 +13,14 @@ Echo Ledger brings your combat meter, action bars, inventory, chat and dungeon o
 - **Inventory** — Search, filter and sort items. Pin specific items to protect matching copies at vendors. Use the Affix tab for special gear.
 - **Dungeons** — Follow boss progress and rewards. Hover over a boss to browse possible drops.
 
-## New in 2.0
+## New in 2.1
 
-- **Echoes** → click any Echo for estimated trigger skills, proc counts and damage shares.
-- **Elements** → select a damage school to see which skills, pets and Echoes contributed.
-- **Reports** → compare pulls and bosses, then click to draft a summary in chat.
-- **Class UI** → try one of ten class layouts and bind actions by hovering over buttons.
+**Combat history is session-only by default.** To resume your existing archive and record future fights, open the meter cog outside combat and enable **Save to disk**. Your saved fights and character layouts are preserved.
+
+- **Inventory** · Find BoE gear with binding badges and the AH filter. Right-click to favorite matching stacks. BoE vendor protection starts on.
+- **Reports** · Graph damage, healing, incoming damage and procs over time or by stage. Click a bar to draft a summary in chat.
+- **Party DPS** · Compare teammates beside their health bars, including recognized pets and summons.
+- **Meter resets** · Choose whether to reset on dungeon, raid or PvP entry, or on joining a group.
 
 [Full changelog](CHANGELOG.md) · [GitHub releases](https://github.com/N0tC0ke/EchoLedger/releases)
 
@@ -164,6 +166,10 @@ Choose **Use button** and **Apply**. The custom button stays on that slot across
 | Spend points | Left-click an available talent to spend one point immediately. Shift-click to inspect without spending. The optional **Buy rank** button still asks for confirmation. Passive purchases are permanent and always require confirmation. Stay still until the cast finishes. The first passive purchase loads Ebonhold's controls in the background. Use **Native** for spec switching, choice nodes or resolving existing drafts. |
 | Equipment | Drag gear outside combat. Shift-click to link items. Choose **Native** or right-click the Character tile for the original gear window. **Skills** opens the native skills tab. |
 | Meter settings | Click the meter cog for a movable meter-only window. Changes save immediately. Click or scroll a value to adjust it, right-click to go back. Click **Done** to close. |
+| Save to disk | **Off by default.** The meter cog and Combat > Meter both offer this setting. Session totals, procs and reports disappear on reload or logout. Enabling saving outside combat switches to the saved archive and records new fights there. Existing saved fights stay intact. Switching back resumes the temporary session. Layouts and settings save independently. |
+| Automatic resets | Enable dungeon, raid, battleground/arena entry or joining a group separately. All start off. Entering a new instance resets the active meter once. Roster changes within an existing party leave it alone. These options keep reports and archived encounters. |
+| Party DPS | **Party & raid > Party** controls the DPS column, its width and last-fight visibility. Gold marks the highest observed DPS. Each member uses your combat window. Pets and recognized summons contribute to their owners. Combat log range, early pulls and missed summons can affect totals. |
+| Report charts | Select Damage, Healing, Taken or Procs. Compare the timeline with **By stage**. Hover for totals or click to draft in chat. The white line marks the average. Timeline bars start at one second and combine into wider intervals for longer fights, up to 60 columns. Older reports without samples show stage bars. |
 | Echoes tab | Lists each observed Echo by damage, proc count and share of **all** outgoing damage, including regular skills and pets. The summary shows their combined contribution. Right-click the tab to switch periods. Narrow meters wrap the tabs onto two lines. |
 | Echo trigger skills | Click an Echo for estimated triggers, damage and share of that Echo. Right-click a row or use Back. A single skill on the same target within 180 ms is a candidate. Ticks follow the recorded aura. Missing, ambiguous and older data stays Unattributed. The combat log gives damage amounts but does not confirm the triggering skill. |
 | Echo proc counts | Each fight uses successful Echo casts when available. Otherwise **~** marks estimates from cooldowns, aura applications or refreshes, or direct hits. Multiple targets can inflate these estimates. Periodic ticks alone never count as activations. **–** means unavailable and **+** flags incomplete history. Hover a row for the event breakdown. |
@@ -179,7 +185,12 @@ Choose **Use button** and **Apply**. The custom button stays on that slot across
 | Chat styles | Choose **Chat → Messages** for alternating rows, channel markers, dividers or tinted rows. **Background** sets the panel color. Use sample data to see a linked item. |
 | Equip bags | Outside combat, drag a new bag onto slot **1–4** at the bottom of inventory. A **+** marks an empty slot. Click a slot to filter items, or hover for capacity. If a replacement fails, move the new bag to backpack **0** and empty the old one first. |
 | Affix marks | Items with affixes have a tinted square and colored outline. They appear in **Affix** and **Gear**, hidden from **Main** even with marks disabled. Pinned copies remain in **Fav**. Orange **!** means unknown, green **+** means a higher rank and blue **A** means already learned at this rank or higher. Search for `affix`, `unknown`, `upgrade` or the affix name within a bag tab. Toggle badges in Inventory settings. Marks do not protect items from sale. |
-| Keep items separate | Open `/ledger pins` and click an item to pin or unpin it. Only copies with the same item ID follow the selection. Food and other categories are never pinned automatically. Check **Fav** for pinned items. |
+| Item actions | Right-click an item outside combat and trading windows to open its menu. Choose **Favorite all copies** or **Unfavorite all copies**. Right-click the use row for native item use. Escape closes the menu. Disable **Item menu** at the inventory cog for classic right-click use. |
+| Favorites | Every stack with the same item ID, including future pickups, goes into **Fav**. Other items in that category stay separate. Use **Pins** or `/ledger pins` for batch editing. At merchants, right-click still sells unprotected items. Favorites remain protected in Ledger bags. |
+| Delete stack | The menu offers deletion only for non-favorites. Check the stack count, then confirm. Slot changes cancel the action. Turn off **Delete action** to remove the control. Client restrictions and prompts still apply. |
+| Binding marks | BoE means binds when equipped, BoP means binds when picked up and SB means already soulbound. A tooltip showing only Soulbound cannot identify the original rule. Customize colors, visibility, labels, size and placement under Inventory. Search boe, bop or soulbound. |
+| Auction gear | The **AH** tab filters for potentially auctionable gear using each slot's tooltip. Choose unbound gear or BoE only, a minimum quality and whether to include favorites. The server decides final eligibility. |
+| Protect BoE | Enabled by default. Blocks merchant clicks on BoE items through the Ledger inventory even with badges hidden. It does not guard other addons, macros, native bags or manual deletion. |
 | Class controls | `/ledger class`, `/ledger pet`, `/ledger petbar`, `/ledger forms`. Shaman totems are in the Totems module. Available controls depend on class and learned abilities. |
 | Totem editor | Open `/ledger calls` or **Mana strip → Edit all sets** outside combat. Inactive columns show saved choices. Click a Call name to check the native page. Click a slot and choose a totem or **Clear slot** to save immediately. **Preview Packs**, **Preview Boss** and **Preview Survival** show suggested changes for their respective columns. **Apply** updates that set only. **Keep current** leaves unavailable slots alone. |
 | Shaman Calls | In Clean view, enable **Totems → Totem flyouts → All Call buttons**. Each number above a Call shows the spell cost or the sum of its assigned totems. Inactive sets use saved assignments, and a dash indicates incomplete data. Outside combat, click the mana strip and choose **1 Elements**, **2 Ancestors** or **3 Spirits**. Use the four elemental arrows to assign or clear totems for that set. The teal underline and Call hotkey follow the selected set. Click any learned Call directly to cast its set, even in combat. Setup changes made during combat wait until combat ends. |
@@ -188,7 +199,7 @@ Choose **Use button** and **Apply**. The custom button stays on that slot across
 | Groups and travel | Click **Leave** on the party frames to leave immediately. Hide it in **Party & raid → Party → Leave button**. The **Leave** button beside **Friends** in `/ledger group` works for both parties and raids. `/ledger tools` opens the Toolbelt. Drag unlocked utilities onto an action bar outside combat. |
 | Chat and quests | `/ledger chat` toggles themed chat. `/ledger targets` toggles compact quest objectives. |
 | Echoes and talents | `/echolive` reports available points, currencies and Echo state. `/echosync` saves a talent and passive snapshot. Open the passive tree first. |
-| Procs | `/echoprocs` lists fight and lifetime counts. A tilde marks an estimate, including Temporal Flow inferred from cooldowns. |
+| Procs | `/echoprocs` lists current fight and session or saved counts. A tilde marks an estimate, including Temporal Flow inferred from cooldowns. |
 | Rogue advisor | `/ripcurrent` shows planned talent ranks. `/ripcurrent on` and `/ripcurrent off` toggle the Rogue card scores. |
 
 ### How stages work
@@ -224,7 +235,7 @@ The figures are listed chances, not a guarantee of personal eligibility. An empt
 
 WoW writes character data on logout or UI reload to `WTF\Account\<account>\<realm>\<character>\SavedVariables\EchoLedger.lua`. Back up this file with WoW closed before replacing or resetting profiles. Removing the addon directory does not require deleting the saved data.
 
-The archive keeps all completed encounters. The newest 64 fights stay in the original format. Outside combat, older rows share source labels and store compact proc counts after a round-trip check. For integrations, use `local row, procs = EchoLedgerArchivedFight(index)` with a one-based archive index to read either format. Keep the entire SavedVariables file together because older rows refer to its label dictionary. Each new fight still uses some storage.
+With **Save to disk** enabled, the archive keeps completed encounters. The newest 64 fights stay in the original format. Outside combat, older rows share source labels and store compact proc counts after a round-trip check. For integrations, use `local row, procs = EchoLedgerArchivedFight(index)` with a one-based archive index to read either format. Keep the entire SavedVariables file together because older rows refer to its label dictionary. Each new fight still uses some storage.
 
 Meter and report rates use elapsed combat time, including fights shorter than a second. A zero-duration sample shows zero until time advances. Overall rates divide accumulated totals by accumulated combat time.
 

@@ -49,7 +49,7 @@ assert(m.summary.caption:find("1.00m DPS",1,true),m.summary.caption)
 local function raw(i)
  return "profile:1700000000:"..(i+5)..":SHAMAN:20::0,250,10,1,0~S123456789.icon,10,1,0,0~T123456789,12,1,0"
 end
-local history={sequence=1005,procHistory={}}
+local history={meter={saveCombat=true},sequence=1005,procHistory={}}
 for i=1,1000 do
  history[i]=raw(i)
  history.procHistory[i+5]={["A,1: B ~"]=i,["123"]=3}

@@ -111,6 +111,18 @@ local function archive()
     return log
 end
 EchoLedgerArchive=archive
+-- Never attach session combat data to the character SavedVariables table.
+local session,sessionOwner
+local function combatLog()
+    local log=EchoLedgerFights or archive()
+    if type(log.meter)=="table" and log.meter.saveCombat==true then return archive() end
+    if sessionOwner~=log then
+        sessionOwner=log
+        session={sequence=0,meter={}}
+    end
+    return session
+end
+EchoLedgerCombatLog=combatLog
 
 -- Older fights remain independently addressable. Only repeated source labels
 -- and proc maps change representation. Preserve indices, sequence and totals.
@@ -200,12 +212,28 @@ local pending,lastFlow={},nil
 local function tally(t,key)
     t[key]=(t[key] or 0)+1
 end
+-- Store deltas, never combat events. Double the time step after 60 columns.
+local function graphPoint(metric,value)
+    if value<=0 then return end
+    local g=fight.report.graph
+    local t=GetTime()-fight.start
+    while t>60*g.step do
+        for k=1,4 do
+            local series=g[k]
+            for i=1,30 do series[i]=(series[2*i-1] or 0)+(series[2*i] or 0) end
+            for i=31,60 do series[i]=nil end
+        end
+        g.step=g.step*2
+    end
+    local i=math.max(1,math.ceil(t/g.step))
+    g[metric][i]=(g[metric][i] or 0)+value
+end
 local function procEvent(key)
-    local log=archive()
+    local log=combatLog()
     log.procTotals=log.procTotals or {}
     tally(log.procTotals,key)
     tally(fight.procs,key)
-    fight.procCount=fight.procCount+1
+    fight.procCount=fight.procCount+1;graphPoint(4,1)
     if EchoLedgerHudProc then EchoLedgerHudProc(key,fight.procs[key]) end
 end
 local function echoRow(id)
@@ -337,7 +365,7 @@ end
 function EchoLedgerProcRows()
     local rows={}
     local counts=fight and fight.procs or {}
-    local totals=EchoLedgerFights and EchoLedgerFights.procTotals or {}
+    local totals=combatLog().procTotals or {}
     local function add(k,n)
         rows[#rows+1]={name=k,count=n,total=totals[k] or 0}
     end
@@ -354,7 +382,7 @@ function EchoLedgerProcRows()
 end
 SLASH_ECHOLEDGERPROCS1="/echoprocs"
 SlashCmdList.ECHOLEDGERPROCS=function(arg)
-    local totals=EchoLedgerFights and EchoLedgerFights.procTotals or {}
+    local totals=combatLog().procTotals or {}
     local counts=fight and fight.procs or {}
     DEFAULT_CHAT_FRAME:AddMessage("Echo events • fight / character total • ~ estimated")
     local keys={}
@@ -444,13 +472,46 @@ function EchoLedgerLiveReport()
     stageSnapshot(fight,r,r.active,GetTime())
     return r
 end
+-- Resolve the roster on changes, never by scanning units per combat event.
+local partyOwners,partySummons,partyCount={},{},0
+local function partyRoster()
+    partyOwners={}
+    if GetNumRaidMembers and GetNumRaidMembers()>0 then partySummons={};partyCount=0;return end
+    for i=1,math.min(4,GetNumPartyMembers and GetNumPartyMembers() or 0) do
+        local guid=UnitGUID("party"..i)
+        if guid and guid~=UnitGUID("player") then
+            partyOwners[guid]=guid
+            local pet=UnitGUID("partypet"..i)
+            if pet and pet~=guid then partyOwners[pet]=guid end
+        end
+    end
+    if partyCount==0 then return end
+    local now=GetTime()
+    for guid,entry in pairs(partySummons) do
+        if not partyOwners[entry.owner] or entry.expires<now then
+            partySummons[guid]=nil;partyCount=partyCount-1
+        end
+    end
+end
+function EchoLedgerPartyDPS(unit)
+    if not fight or not fight.party then return end
+    local guid=UnitGUID(unit)
+    if not guid then return end
+    local damage=unit=="player" and fight.damage or fight.party[guid]
+    if not damage then return end
+    local duration=(fight.stop or GetTime())-fight.start
+    return damage/EchoLedgerRateSeconds(duration),damage,fight.stop~=nil
+end
 local function beginFight()
     fight={start=GetTime(),damage=0,hits=0,crits=0,procCount=0,healCount=0,takenCount=0,echoes={},skills={},owned=ownedIds}
     -- Taken, blocked, resisted, absorbed, dodged, parried, missed, effective
     -- healing, overheal, received, tank time, sample time, status+1, %, raw, tanking.
     fight.roles={0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
     fight.support={};fight.procs={}
-    fight.report={list={},dead={},deaths=0}
+    fight.report={list={},dead={},deaths=0,graph={step=1,{},{},{},{}}}
+    if GetNumPartyMembers and GetNumPartyMembers()>0 then partyRoster() end
+    fight.party={}
+    for _,owner in pairs(partyOwners) do fight.party[owner]=0 end
     newStage(fight,fight.report,fight.start)
 end
 local function threat()
@@ -492,19 +553,21 @@ local function finishFight()
     threat()
     checkCooldowns(GetTime(),true)
     fight.stop=GetTime()
-    local log=archive()
+    local log=combatLog()
     log.sequence=math.max(log.sequence,#log)+1
-    log.procHistory=log.procHistory or {}
-    log.procHistory[log.sequence]=fight.procs
-    local _,class=UnitClass("player")
-    local ids={}
-    for id,n in pairs(fight.owned) do ids[#ids+1]=id.."."..n end
-    log[#log+1]=table.concat({log.profile,time(),log.sequence,class,UnitLevel("player"),table.concat(ids,","),summary()},":")
+    if log==EchoLedgerFights then
+        log.procHistory=log.procHistory or {}
+        log.procHistory[log.sequence]=fight.procs
+        local _,class=UnitClass("player")
+        local ids={}
+        for id,n in pairs(fight.owned) do ids[#ids+1]=id.."."..n end
+        log[#log+1]=table.concat({log.profile,time(),log.sequence,class,UnitLevel("player"),table.concat(ids,","),summary()},":")
+    end
     local r=fight.report
     sealStage(fight,r,fight.stop)
     if fight.hits>0 or fight.healCount>0 or fight.takenCount>0 then
         log.reports=log.reports or {}
-        table.insert(log.reports,1,{list=r.list,sequence=log.sequence,stamp=time()})
+        table.insert(log.reports,1,{list=r.list,graph=r.graph,sequence=log.sequence,stamp=time()})
         log.reports[31]=nil
     end
     fight.report=nil;fight.recentSkills=nil
@@ -533,6 +596,7 @@ local function combat(_,kind,source,sourceName,_,target,targetName,_,id,name,sch
         if target then
             death(target)
             summons[target]=nil
+            if partySummons[target] then partySummons[target]=nil;partyCount=partyCount-1 end
             if EchoLedgerTargetDied then EchoLedgerTargetDied(target) end
         end
         return
@@ -557,6 +621,28 @@ local function combat(_,kind,source,sourceName,_,target,targetName,_,id,name,sch
     if summoned and GetTime()-summoned>600 then summons[source]=nil;summoned=nil end
     local mine=source and (not companion or summoned or source==UnitGUID("pet"))
     local swing=kind=="SWING_DAMAGE"
+    if kind=="SPELL_SUMMON" and target then
+        if mine then
+            if partySummons[target] then partySummons[target]=nil;partyCount=partyCount-1 end
+        elseif partyOwners[source] then summons[target]=nil end
+    end
+    if not mine and source and (hit or kind=="SPELL_SUMMON") then
+        local summon=partySummons[source]
+        local owner=partyOwners[source] or summon and summon.expires>=GetTime() and summon.owner
+        if owner and target and target~=source and target~=player and not partyOwners[target] then
+            if kind=="SPELL_SUMMON" then
+                if partyCount>=64 then partyRoster() end
+                if partyCount<64 and not partySummons[target] then
+                    partySummons[target]={owner=owner,expires=GetTime()+600};partyCount=partyCount+1
+                end
+            elseif fight and not fight.stop and not partySummons[target] then
+                local raw,excess=amount,over
+                if swing then raw,excess=id,name end
+                local n=math.max(0,(raw or 0)-math.max(0,excess or 0))
+                fight.party[owner]=(fight.party[owner] or 0)+n
+            end
+        end
+    end
     if heal then
         if not mine and target~=player then return end
         local waste=math.max(0,over or 0)
@@ -581,7 +667,7 @@ local function combat(_,kind,source,sourceName,_,target,targetName,_,id,name,sch
         local r=fight.roles
         if mine then
             r[8]=r[8]+real;r[9]=r[9]+waste
-            support("H",name or "Heal",real,waste)
+            graphPoint(2,real);support("H",name or "Heal",real,waste)
             if real>0 and not ownedIds[id] and not ownedNames[name] then candidate(target,name,companion) end
         end
         if target==player then r[10]=r[10]+real end
@@ -615,7 +701,7 @@ local function combat(_,kind,source,sourceName,_,target,targetName,_,id,name,sch
         local taken=math.max(0,(amount or 0)-math.max(0,over or 0))
         r[1]=r[1]+taken;r[2]=r[2]+(block or 0)
         r[3]=r[3]+math.max(0,resist or 0);r[4]=r[4]+(absorb or 0)
-        support("T",name or "Incoming",taken)
+        graphPoint(3,taken);support("T",name or "Incoming",taken)
         return
     end
     if not mine then return end
@@ -641,7 +727,7 @@ local function combat(_,kind,source,sourceName,_,target,targetName,_,id,name,sch
     local sources=fight.report.sources
     local skill=swing and "Auto attack" or name or "Unknown"
     sources[skill]=(sources[skill] or 0)+damage
-    fight.damage=fight.damage+damage
+    fight.damage=fight.damage+damage;graphPoint(1,damage)
     fight.hits=fight.hits+1
     if crit then fight.crits=fight.crits+1 end
     if not echo then
@@ -716,7 +802,7 @@ end
 
 for _,event in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","PLAYER_TALENT_UPDATE",
     "PLAYER_LEVEL_UP","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UNIT_SPELLCAST_SUCCEEDED",
-    "COMBAT_LOG_EVENT_UNFILTERED"}) do driver:RegisterEvent(event) end
+    "PARTY_MEMBERS_CHANGED","RAID_ROSTER_UPDATE","UNIT_PET","COMBAT_LOG_EVENT_UNFILTERED"}) do driver:RegisterEvent(event) end
 pcall(driver.RegisterEvent,driver,"ACTIVE_TALENT_GROUP_CHANGED")
 -- One reusable accumulator. Do not retain combat payloads or individual samples.
 local cost={count=0,total=0,max=0}
@@ -734,13 +820,16 @@ function EchoLedgerTimedHandler(fn,label)
 end
 driver:SetScript("OnEvent",EchoLedgerTimedHandler(function(_,event,...)
     if event=="PLAYER_ENTERING_WORLD" then
-        watch();ready=true;nextRead=clock
+        partyRoster();watch();ready=true;nextRead=clock
     elseif event=="PLAYER_LEAVING_WORLD" then
         finishFight()
+        partySummons={};partyCount=0;partyOwners={}
         ready=false;fight=nil;summons={};pending={};lastFlow=nil;pruneAt=0
         snapshot=nil;ownedIds,ownedNames,stackCount={},{},0
         lastHitTime,lastHitAmount,lastHitCrit=nil,nil,nil
     elseif not ready then return
+    elseif event=="PARTY_MEMBERS_CHANGED" or event=="RAID_ROSTER_UPDATE" or event=="UNIT_PET" then
+        partyRoster()
     elseif event=="UNIT_SPELLCAST_SUCCEEDED" then queueSpell(...)
     elseif event=="COMBAT_LOG_EVENT_UNFILTERED" then combat(...)
     elseif event=="PLAYER_REGEN_DISABLED" then
@@ -866,7 +955,7 @@ local function score(card,t,draw,nodes)
     if id==1033036 and t[221] then value=value+2 end
     if id==1033018 and t[3916] then value=value+2 end
     -- Keep observed combat signals small relative to talent prerequisites.
-    local totals=archive().procTotals or {}
+    local totals=combatLog().procTotals or {}
     if (id==1033042 or id==1033074) and t[301] and (totals["Counter-strike"] or 0)>=5 then value=value+2 end
     if id==1033036 and (totals["Combat Potency"] or 0)>=5 then value=value+2 end
     if id==1033036 or (id>=201028 and id<=201030) then

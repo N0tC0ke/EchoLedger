@@ -48,11 +48,15 @@ For a focused check run `python -B -X utf8 tests/test_backend.py` or `python -B 
 
 The included snapshot uses version `31bd06d30e83`. It covers 426 encounters with 7,891 drop entries and 11 empty lists. Each record stores item quality, icon name, display name and listed chance. Only the hovered boss is unpacked. Do not copy client archives or local character data into a release.
 
+## Combat data checks
+
+Use `EchoLedgerCombatLog()` for the active history. The default session table stays outside SavedVariables and contains no serialized fight strings. Only `saveCombat == true` selects the character archive. The preference is separate from visual presets. Verify both modes with `tests/test_session_meter.py`. Use `tests/test_graph_party.py` for graph conservation, roster changes, summons and long idle periods.
+
 ## In-game release checks
 
 - Back up existing addon files and the character's saved data. Check both a fresh character and an existing profile.
 - Open the editor, change a scale, cancel, then apply a second change and reload. Confirm preset isolation across characters.
-- Enter combat. Check damage, healing, taken, threat and procs, including pet or totem damage. Reset the live meter once and verify the completed fight still archives.
+- Enter combat. Check damage, healing, taken, threat and procs, including pet or totem damage. Reset the live meter once and verify the report survives. Enable Save to disk, complete another fight, reload and verify that fight is archived.
 - Enter and exit a dungeon. Verify quest replacement, rewards, boss hover, scrolling, the finder eye menu and restoration of the quest list. Test both a fresh entry and a reload inside the instance.
 - Check normal hover and Shift-hover, chat links, pinned items, bag resizing, targeting and action clicks. Check `/echoactions` after combat.
 - During a long session compare `/ledger mem`, `/ledger lag` and `/ledger perf`. The timing probe measures the HUD update path. It cannot attribute all client rendering or other addons' work.

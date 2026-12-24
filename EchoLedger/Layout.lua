@@ -201,10 +201,15 @@ local function segment(f,mode,links)
     end
     return s
 end
+function UI.data()
+    local store=EchoLedgerCombatLog().meter
+    if type(store.total)~="table" then store.total=blank() end
+    return store
+end
 function EchoLedgerRecordMeter(f)
     if not db then return end
     local s=segment(f)
-    baseline=nil;local saved=UI.saved or db;saved.last=s;merge(saved.total,s,1)
+    baseline=nil;local saved=UI.data();saved.last=s;merge(saved.total,s,1)
     elapsed=1
 end
 local function readSegment(mode,links)
@@ -212,25 +217,25 @@ local function readSegment(mode,links)
     local live=f and not f.stop
     local s=live and segment(f,mode,links) or nil
     if db.overall then
-        if not live then return db.total,false end
+        if not live then return UI.data().total,false end
         -- Ranking combines historical rows lazily. Threat only needs roles.
         if mode and mode<5 then
-            s.seconds=s.seconds+db.total.seconds
-            return s,true,db.total
+            s.seconds=s.seconds+UI.data().total.seconds
+            return s,true,UI.data().total
         end
-        merge(s,db.total,1,mode)
+        merge(s,UI.data().total,1,mode)
     end
-    return s or db.last or blank(),live
+    return s or UI.data().last or blank(),live
 end
-local function reset(quick)
-    if UI.saved then say("Close the layout preview before resetting combat data.");return end
+local function reset(quick,automatic)
+    if UI.saved and not automatic then say("Close the layout preview before resetting combat data.");return end
     if not quick and GetTime()>=resetUntil then
         resetUntil=GetTime()+4;refresh();return
     end
     local f=EchoLedgerCurrentFight()
     baseline=f and not f.stop and capture(f) or nil
     if baseline then baseline.damage=f.damage;baseline.procs=f.procCount end
-    db.total=blank();db.last=nil;scroll=0;resetUntil=0
+    UI.data().total=blank();UI.data().last=nil;scroll=0;resetUntil=0
     meter.history=nil;meter.rendered=nil;meter.echoView=nil;meter.schoolView=nil;meter.schoolCache=nil;meter.echoCache=nil;stats.combatTotals=nil
     say("Meter cleared. Fight history kept.");refresh()
 end
@@ -567,7 +572,7 @@ end
 local function combatStats(tile)
     local f=EchoLedgerCurrentFight()
     local live=f and not f.stop
-    local saved=db.overall and db.total or (not live and db.last)
+    local saved=db.overall and UI.data().total or (not live and UI.data().last)
     local damage,heal,taken,procs=combatTotals(saved)
     local seconds=saved and saved.seconds or 0
     local function role(i)
@@ -764,7 +769,7 @@ local function schoolLabel(mask)
 end
 function UI.schoolRows(s,selected)
     local cached=meter.schoolCache
-    if s==db.total and cached and cached.source==s.rows[1] and cached.fights==s.fights and cached.selected==selected then
+    if s==UI.data().total and cached and cached.source==s.rows[1] and cached.fights==s.fights and cached.selected==selected then
         return cached
     end
     local rows={}
@@ -791,7 +796,7 @@ function UI.schoolRows(s,selected)
         if unknown>0 then include(key,r,0,unknown) end
     end
     local result={rows={rows},source=s.rows[1],fights=s.fights,selected=selected}
-    if s==db.total then meter.schoolCache=result end
+    if s==UI.data().total then meter.schoolCache=result end
     return result
 end
 function UI.schoolTitle(mask) return mask and schoolLabel(mask) or "Elements" end
@@ -998,7 +1003,7 @@ local guidePages={
     {"Pins","Open Pins to filter items. Done returns to the bag.",
         {"Left-click","Toggle every copy of this item"},
         {"Shift + click","Remove this item from Fav"},
-        {"Hover an item","See its pin status"},
+        {"Right-click item","Item menu outside vendors"},
         {"Fav","View pins hidden from Main"},
         {"New pickups","Match only the same item ID"},
         {"Pinned","Show only your favorites"},
@@ -1239,7 +1244,7 @@ function UI.echoList(s,history)
         if r.schools then UI.mergeSchools(row,r.schools,1) end
         echo=echo+r.n
     end
-    if s==db.total then history=s end
+    if s==UI.data().total then history=s end
     if history then
         local cache=meter.echoCache
         if not cache or cache.source~=history.rows[1] or cache.fights~=history.fights then
@@ -1360,8 +1365,8 @@ refresh=function(periodic)
     local view=f.rendered
     if periodic and view and not UI.saved and not f.sizing and view.mode==mode and view.overall==db.overall
         and view.width==f:GetWidth() and view.height==f:GetHeight() and view.mini==f.cfg.mini
-        and view.totalSet==db.total and view.fights==db.total.fights and view.active==active
-        and view.source==db.total.rows[sourceMode] then
+        and view.totalSet==UI.data().total and view.fights==UI.data().total.fights and view.active==active
+        and view.source==UI.data().total.rows[sourceMode] then
         if not active then return end
         if revision and revision==view.revision and (mode~=7 or view.procCount==active.procCount) then
             if mode~=7 then advanceMeter(f,view) end
@@ -1374,7 +1379,7 @@ refresh=function(periodic)
     f.rendered=view
     view.mode=mode;view.overall=db.overall;view.active=active;view.revision=revision
     view.procCount=active and active.procCount
-    view.totalSet=db.total;view.fights=db.total.fights;view.mini=f.cfg.mini;view.source=db.total.rows[sourceMode]
+    view.totalSet=UI.data().total;view.fights=UI.data().total.fights;view.mini=f.cfg.mini;view.source=UI.data().total.rows[sourceMode]
     view.width=f:GetWidth();view.height=f:GetHeight()
     local width=f:GetWidth()-14
     if f.wrapTabs~=(f:GetWidth()<438 and not f.cfg.mini) or f.echoMode~=(mode==7) then arrangeRows(f) end
@@ -1408,7 +1413,7 @@ refresh=function(periodic)
             data=UI.schoolRows(s,f.schoolView)
             if history then history=UI.schoolRows(history,f.schoolView) end
         end
-        if s==db.total then
+        if s==UI.data().total then
             -- Post-combat scrolling, resizing and the next pull share one ranking.
             local h=historyFor(data,sourceMode)
             if not h.ordered then
@@ -1563,6 +1568,10 @@ local function defaults(t,d)
         elseif type(v)=="table" and type(t[k])=="table" then defaults(t[k],v) end
     end
 end
+UI.bindStyles={"Labels","Letters","Dots"}
+UI.bindAnchors={"Top left","Top","Middle","Bottom"}
+UI.ahModes={"Unbound","BoE only"}
+UI.ahGrades={"Any","Common","Uncommon","Rare","Epic","Legendary"}
 local palette={
     {"Mint","|cff76ebce",.36,.91,.77},{"Glacier","|cff8bcdff",.45,.75,1},
     {"Amber","|cffffce7d",1,.77,.39},{"Orchid","|cffcfacff",.8,.61,1},
@@ -1954,7 +1963,7 @@ local function layoutDefaults()
         c.columns=raid and 4 or 1;c.gap=3;c.power=true;c.classColor=true;c.values=1
         c.fontSize=raid and 11 or 13;c.typeface=1;c.low=30;c.tags=true;c.target=true;c.replace=true
         if not raid then
-            c.leaveButton=true;c.resourceText=true;c.resourceHeight=15;c.auraCount=4;c.auraSize=18
+            c.dps=true;c.dpsWidth=68;c.dpsLast=true;c.leaveButton=true;c.resourceText=true;c.resourceHeight=15;c.auraCount=4;c.auraSize=18
             c.benefits=true;c.harmful=true;c.auraTimers=true;c.current=true
         end
         h[key]=c
@@ -2014,7 +2023,9 @@ local function layoutDefaults()
     h.spellbook={width=620,height=466,scale=95,opacity=98,accent=1,ink=1,rankTint=1,passiveTint=1,skin=1,
         typeface=1,fontSize=13,iconSize=36,gap=5,columns=0,style=1,order=1,highest=true,ranks=true,
         passive=true,timers=true,school=true,stripes=true,stars=true,favorites={},rail=true,details=true,casting=true,progress=true}
-    h.inventory={affixMarks=true,autoSort=true,separate=true,enabled=true,scale=90,opacity=96,empty=12,fit=true,accent=1,grid=true,gap=3,
+    h.inventory={itemMenu=true,allowDelete=true,boe=true,bop=true,soul=true,boeTint=11,bopTint=3,soulTint=18,
+        bindStyle=1,bindAnchor=1,bindSize=10,ahTab=true,ahMode=1,ahQuality=1,ahPinned=false,protectBoe=true,
+        affixMarks=true,autoSort=true,separate=true,enabled=true,scale=90,opacity=96,empty=12,fit=true,accent=1,grid=true,gap=3,
         view=1,itemStyle=1,size=39,columns=0,order=1,skin=1,emptySlots=false,quality=true,levels=false,match=true,capacity=true,
         x=.72,y=.16,width=520,height=510}
     h.shortcuts={textColor=1,enabled=true,scale=1,size=32,gap=4,columns=12,accent=1,opacity=100,items={},width=82,textHeight=25,labelSize=13,typeface=1,outline=false,colored=false,crop=7,stripe=true,freeSpace=true,offsets={},muted={},anchor=true,style=3}
@@ -2053,7 +2064,7 @@ local function layoutDefaults()
     h.watch=UI.classWatch()
     return {hud=h,page=1,mode=1,overall=true,
         stats={layout=1,vitals=true,percent=true,stripes=true,spacing=24,x=.15,y=.25,width=274,height=182,scale=1,opacity=100},
-        meter={x=.84,y=.55,width=346,height=250,scale=1,opacity=100,compact=true,icons=true,bars=true,elements=true,
+        meter={resetDungeon=false,resetRaid=false,resetPvP=false,resetGroup=false,x=.84,y=.55,width=346,height=250,scale=1,opacity=100,compact=true,icons=true,bars=true,elements=true,
             amount=true,rate=true,share=true,color=1,maxRows=29,barStyle=1,barAlpha=78,barBasis=1}}
 end
 local function cfg(key)
@@ -2298,7 +2309,7 @@ function UI.quickPanel(keyName)
     if p and p:IsShown() then p:Hide();return end
     if not p then
         local name=tree and (keyName=="talents" and "EchoLedgerTalentSettings" or "EchoLedgerPassiveSettings") or book and "EchoLedgerSpellSettings" or inventory and "EchoLedgerBagSettings" or paper and "EchoLedgerCharacterSettings" or "EchoLedgerMeterSettings"
-        local rows=tree and 12 or book and 14 or inventory and 11 or paper and 12 or 10
+        local rows=tree and 12 or book and 14 or inventory and 19 or paper and 12 or 13
         local height=86+rows*26
         p=CreateFrame("Frame",name,UIParent)
         UI[field]=p;p.rows={}
@@ -2327,7 +2338,11 @@ function UI.quickPanel(keyName)
                 if key=="pins" then p:Hide();UI.openPins();return end
                 UI.remember()
                 local c=isMeter and db.meter or db.hud[keyName]
-                if key=="overall" then db.overall=not db.overall;scroll=0
+                if key=="saveCombat" then
+                    local current=EchoLedgerCurrentFight()
+                    if current and not current.stop then say("Change combat storage after the fight.");return end
+                    db.saveCombat=not db.saveCombat;scroll=0
+                elseif key=="overall" then db.overall=not db.overall;scroll=0
                 elseif key=="efficiency" then db.hud.healFX.efficiency=not db.hud.healFX.efficiency
                 elseif key=="tips" then db.hud.tooltips[keyName]=not UI.tips(keyName)
                 elseif key=="columns" then c.columns=(c.columns+d)%(book and 7 or 21)
@@ -2361,6 +2376,7 @@ function UI.quickPanel(keyName)
                 local v=c[key]
                 if key=="pins" then v="Open Pins"
                 elseif key=="columns" and v==0 then v="Auto"
+                elseif key=="saveCombat" then v=db.saveCombat
                 elseif key=="overall" then v=db.overall and "Overall" or "Fight"
                 elseif key=="efficiency" then v=db.hud.healFX.efficiency
                 elseif key=="tips" then v=UI.tips(keyName)
@@ -2386,6 +2402,16 @@ function UI.quickPanel(keyName)
             option("Hide misses","match");option("Empty slots","emptySlots")
             option("Empty art","empty",nil,0,100,4,"%")
             option("Sort on open","autoSort");option("Tooltips","tips");option("Favorites","pins");option("Affix marks","affixMarks")
+            option("BoE badge","boe");option("BoE color","boeTint",names)
+            option("BoP badge","bop");option("BoP color","bopTint",names)
+            option("Bound badge","soul");option("Bound color","soulTint",names)
+            option("Badge style","bindStyle",UI.bindStyles)
+            option("Position","bindAnchor",UI.bindAnchors)
+            option("Badge size","bindSize",nil,8,14,1," px")
+            option("AH tab","ahTab");option("AH gear","ahMode",UI.ahModes)
+            option("Min quality","ahQuality",UI.ahGrades)
+            option("AH pinned","ahPinned");option("Protect BoE","protectBoe")
+            option("Item menu","itemMenu");option("Delete action","allowDelete")
         elseif paper or book or tree then
             local skins={"Midnight","Astral","Jade","Graphite","Copper","Harbor","Ruby"}
             option("Width","width",nil,tree and 560 or paper and 636 or 454,1100,10," px")
@@ -2440,6 +2466,9 @@ function UI.quickPanel(keyName)
             option("Panel opacity","opacity",nil,20,100,5,"%")
             option("Scale","scale",nil,50,160,5,"%")
             option("Width","width",nil,320,1000,10," px");option("Height","height",nil,170,800,10," px")
+            option("Save to disk","saveCombat")
+            option("Reset dungeon","resetDungeon");option("Reset raid","resetRaid")
+            option("Reset PvP","resetPvP");option("Reset group","resetGroup")
         end
         function p:paint() for _,b in pairs(self.rows) do b:paint() end end
     end
@@ -7632,9 +7661,98 @@ local function message(title,s)
     if s.top and s.top[1] then line=line.." • "..s.top[1].name.." "..number(s.top[1].value) end
     return line
 end
+local graphColors={{.24,.71,.99},{.23,.86,.61},{1,.44,.33},{.72,.51,1}}
+local function plot(f,r,list,sum)
+    local g=r and type(r.graph)=="table" and r.graph
+    local mode,k=f.mode,keys[f.mode]
+    local step=g and tonumber(g.step)
+    if not step or step<1 or type(g[mode])~="table" then g=nil end
+    f.canSwitch=g~=nil
+    local timeline=g and not f.byStage
+    while timeline and sum.seconds>step*60 do step=step*2 end
+    local n=timeline and math.max(1,math.ceil(sum.seconds/step)) or #list
+    local scale=mode==4 and 60 or 1
+    local avg=sum[k]*scale/EchoLedgerRateSeconds(sum.seconds)
+    local peak,at=0,0
+    local x=0
+    for i,b in ipairs(f.bins) do
+        if i<=n then
+            local s=list[i]
+            local start=timeline and (i-1)*step or x
+            local duration=timeline and math.min(step,math.max(0,sum.seconds-start)) or s.seconds
+            local amount=0
+            if timeline then
+                local factor=step/tonumber(g.step)
+                for j=(i-1)*factor+1,math.min(60,i*factor) do amount=amount+(tonumber(g[mode][j]) or 0) end
+            else amount=s[k] end
+            -- Equalize full buckets. A short encounter uses the same denominator as the meter.
+            local rate=amount*scale/EchoLedgerRateSeconds(timeline and math.min(step,sum.seconds) or duration)
+            x=start+duration
+            b.rate=rate;b.amount=amount;b.start=start;b.finish=x
+            b.stage=not timeline and s or nil
+            if rate>peak then peak=rate;at=i end
+        else b:Hide() end
+    end
+    local c=graphColors[mode]
+    local top=math.max(1,peak,avg)
+    for i=1,n do
+        local b=f.bins[i]
+        local left=math.floor((i-1)*551/n)
+        local width=math.floor(i*551/n)-left
+        b:ClearAllPoints();b:SetPoint("TOPLEFT",16+left,-152)
+        b:SetSize(width,80)
+        b.fill:SetSize(math.max(1,width-2),math.max(1,76*b.rate/top))
+        if b.stage and b.stage.boss then b.fill:SetTexture(.91,.64,.23,.95)
+        else b.fill:SetTexture(c[1],c[2],c[3],i==at and 1 or .69) end
+        show(b.fill,b.amount>0);b:Show()
+    end
+    f.mean:ClearAllPoints();f.mean:SetPoint("TOPLEFT",f,"TOPLEFT",16,-232+76*avg/top)
+    show(f.mean,avg>0)
+    caption(f.switch,timeline and "By stage" or g and "Timeline" or "Stages")
+    f.switch:SetAlpha(g and 1 or .45)
+    f.chartTitle:SetText((timeline and mint..step.."s bins" or gold.."Stages").."|r   Peak "..number(peak).." "..rates[mode].."   "..muted.."Avg "..number(avg))
+    f.startLabel:SetText(muted..(timeline and "0:00" or n>0 and "Stage 1" or ""))
+    f.endLabel:SetText(muted..(timeline and timeLabel(sum.seconds) or n>1 and "Stage "..n or ""))
+    f.midLabel:SetText(muted..(timeline and "Hover for totals   /   Click to draft" or n>0 and "Click a stage to draft" or "No fight recorded"))
+end
+local function graphWidgets(f)
+    f.chartTitle=text(f,16,124,438)
+    f.switch=button(f,465,121,102,function() if f.canSwitch then f.byStage=not f.byStage;f.redraw() end end)
+    fill(f.switch,.09,.16,.22)
+    rect(f,16,152,551,80,.031,.058,.092)
+    for j=0,3 do rect(f,16,152+20*j,551,1,.12,.19,.25,.6) end
+    f.bins={}
+    for i=1,60 do
+        local b=CreateFrame("Button",nil,f);f.bins[i]=b
+        b:EnableMouse(true)
+        b.fill=rect(b,0,0,1,1,1,1,1)
+        b.fill:ClearAllPoints();b.fill:SetPoint("BOTTOMLEFT",1,0)
+        if b.SetHighlightTexture then b:SetHighlightTexture("Interface\\Buttons\\WHITE8X8","ADD") end
+        if b.GetHighlightTexture and b:GetHighlightTexture() then b:GetHighlightTexture():SetVertexColor(.12,.22,.28,.45) end
+        b:SetScript("OnClick",function(self)
+            if self.stage then draft(message(stageName(self.stage),self.stage))
+            else
+                draft("EchoLedger • "..timeLabel(self.start).." - "..timeLabel(self.finish).." • "..titles[f.mode].." "..number(self.amount).." • "..number(self.rate).." "..rates[f.mode])
+            end
+        end)
+        b:SetScript("OnEnter",function(self)
+            if not UI.tips("meter") then return end
+            GameTooltip:SetOwner(self,"ANCHOR_TOP")
+            GameTooltip:SetText(self.stage and stageName(self.stage) or timeLabel(self.start).." - "..timeLabel(self.finish))
+            GameTooltip:AddLine(titles[f.mode].."  "..number(self.amount).."    "..number(self.rate).." "..rates[f.mode],.56,.86,1)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave",UI.clearHelp);b:SetScript("OnHide",UI.clearHelp)
+    end
+    local line=CreateFrame("Frame",nil,f);line:SetSize(551,1);line:SetFrameLevel(f:GetFrameLevel()+3)
+    line:EnableMouse(false);fill(line,.92,.97,1,.8);f.mean=line
+    f.startLabel=text(f,16,234,100)
+    f.midLabel=text(f,143,234,297,"CENTER")
+    f.endLabel=text(f,466,234,101,"RIGHT")
+end
 local function draw()
     local f=report
-    local history=EchoLedgerArchive().reports or {}
+    local history=EchoLedgerCombatLog().reports or {}
     local live=EchoLedgerLiveReport and EchoLedgerLiveReport()
     local index=0
     if f.selected then
@@ -7657,6 +7775,7 @@ local function draw()
     local when=r and r.stamp and date and date("%d %b  %H:%M",r.stamp) or ""
     f.title:SetText((index==0 and mint.."LIVE" or gold.."#"..(r and r.sequence or "-")).."|r  "..title)
     f.when:SetText(muted..when)
+    f.storage:SetText((UI.saved or db).saveCombat and gold.."Saved" or mint.."Session")
     f.status:SetText(r and (timeLabel(sum.seconds).."   /   "..#list.." stages   /   "..sum.kills.." kills   /   "..timeLabel(sum.tank).." tanking")
         or muted.."New reports appear after your next fight.")
     for i,b in ipairs(f.metrics) do
@@ -7665,6 +7784,7 @@ local function draw()
         b.stat:SetText(number(sum[key]).."  "..per(sum,key).." "..rates[i])
         if i==f.mode then b.line:Show() else b.line:Hide() end
     end
+    plot(f,r,list,sum)
     f.offset=math.min(math.max(0,#list-6),math.max(0,f.offset or 0))
     local first=math.max(1,#list-5-f.offset)
     f.range:SetText(#list>0 and (first.."-"..math.min(#list,first+5).." / "..#list) or "")
@@ -7703,7 +7823,7 @@ local function draw()
     f.newer:SetAlpha(index>(live and 0 or 1) and 1 or .4)
 end
 local function nav(delta)
-    local history=EchoLedgerArchive().reports or {}
+    local history=EchoLedgerCombatLog().reports or {}
     local i=report.index+delta
     if i==0 and EchoLedgerLiveReport and EchoLedgerLiveReport() then report.selected=nil
     elseif history[i] then report.selected=history[i] else return end
@@ -7725,7 +7845,7 @@ end
 function UI.openReport()
     if not report then
         local f=CreateFrame("Frame","EchoLedgerCombatReport",UIParent)
-        report=f;f.mode=1;f:SetSize(583,399);f:SetPoint("CENTER");f:SetFrameStrata("DIALOG")
+        report=f;f.mode=1;f.redraw=draw;f:SetSize(583,535);f:SetScale(math.min(1,UIParent:GetHeight()/550,UIParent:GetWidth()/600));f:SetPoint("CENTER");f:SetFrameStrata("DIALOG")
         f:SetClampedToScreen(true);f:EnableMouse(true);f:SetMovable(true);f:RegisterForDrag("LeftButton")
         f:SetScript("OnDragStart",function(self) self:StartMoving() end)
         f:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
@@ -7735,7 +7855,7 @@ function UI.openReport()
         f.older=button(f,395,10,75,function() nav(1) end);caption(f.older,"< Older")
         f.newer=button(f,471,10,71,function() nav(-1) end);caption(f.newer,"Newer >")
         caption(button(f,545,10,28,function() f:Hide() end),"X")
-        f.status=text(f,16,38,550)
+        f.status=text(f,16,38,471);f.storage=text(f,490,38,75,"RIGHT")
         f.metrics={}
         for i=1,4 do
             local b=button(f,16+(i-1)*139,65,134,function() f.mode=i;draw() end)
@@ -7743,14 +7863,15 @@ function UI.openReport()
             b.name=text(b,6,5,122);b.stat=text(b,6,24,124,"LEFT","GameFontNormal")
             b.line=rect(b,0,48,134,2,.27,.87,.75);f.metrics[i]=b
         end
-        text(f,22,125,94):SetText(muted.."STAGES")
-        f.range=text(f,116,125,150)
-        text(f,265,125,80,"RIGHT"):SetText(muted.."Time / %")
-        text(f,352,125,105,"RIGHT"):SetText(muted.."Total")
-        f.unit=text(f,470,125,88,"RIGHT")
+        graphWidgets(f)
+        text(f,22,261,94):SetText(muted.."STAGES")
+        f.range=text(f,116,261,150)
+        text(f,265,261,80,"RIGHT"):SetText(muted.."Time / %")
+        text(f,352,261,105,"RIGHT"):SetText(muted.."Total")
+        f.unit=text(f,470,261,88,"RIGHT")
         f.rows={}
         for i=1,6 do
-            local b=button(f,16,146+(i-1)*33,551,paste);b:SetHeight(29)
+            local b=button(f,16,282+(i-1)*33,551,paste);b:SetHeight(29)
             fill(b,.044,.074,.11)
             b.bar=rect(b,0,0,1,29,1,1,1);b.bar:SetDrawLayer("BORDER")
             b.name=text(b,6,5,255);b.duration=text(b,269,5,60,"RIGHT")
@@ -7758,21 +7879,25 @@ function UI.openReport()
             b:SetScript("OnEnter",inspect);f.rows[i]=b
         end
         f:EnableMouseWheel(true);f:SetScript("OnMouseWheel",function(_,d) f.offset=f.offset+d;draw() end)
-        text(f,16,359,375):SetText(muted.."Click a stage to draft it. Enter sends.")
-        f.full=button(f,404,354,163,paste);f.full:SetHeight(28);fill(f.full,.055,.26,.26)
+        text(f,16,495,375):SetText(muted.."Click a stage to draft it. Enter sends.")
+        f.full=button(f,404,490,163,paste);f.full:SetHeight(28);fill(f.full,.055,.26,.26)
         caption(f.full,mint.."Draft full fight")
         f:SetScript("OnUpdate",function(self,dt)
             self.clock=(self.clock or 0)+dt
             if self.clock>=.5 then
                 self.clock=0
-                local seq=EchoLedgerArchive().sequence
+                local seq=EchoLedgerCombatLog().sequence
                 local fight=EchoLedgerCurrentFight()
-                if self.seq~=seq or self.fight~=fight or self.index==0 then
+                local store=EchoLedgerCombatLog()
+                if self.source~=store then self.selected=nil;self.offset=0 end
+                if self.seq~=seq or self.fight~=fight or self.index==0 or self.source~=store then
+                    self.source=store
                     self.seq=seq;self.fight=fight;draw()
                 end
             end
         end)
     end
+    report.source=EchoLedgerCombatLog()
     report.selected=nil;report.offset=0;report:Show();draw()
 end
 end
@@ -12454,6 +12579,96 @@ do
         end
     end
 end
+-- Binding belongs to a physical copy, even when two item links match.
+do
+    local scanner,revision=nil,{}
+    function UI.invalidateBinding(bag)
+        if type(bag)=="number" and bag>=0 and bag<=4 then
+            revision[bag]=(revision[bag] or 0)+1
+        else
+            for i=0,4 do revision[i]=(revision[i] or 0)+1 end
+        end
+    end
+    local function scan(b)
+        if not scanner then scanner=CreateFrame("GameTooltip","EchoLedgerBindingScan",UIParent,"GameTooltipTemplate") end
+        if not scanner.SetBagItem or not scanner.NumLines then return "pending" end
+        scanner:SetOwner(UIParent,"ANCHOR_NONE")
+        scanner:ClearLines()
+        scanner:SetBagItem(b.bag,b.slot)
+        local state="free"
+        local lines=scanner:NumLines()
+        if not lines or lines<2 or not _G.EchoLedgerBindingScanTextLeft2 then return "pending" end
+        for i=2,math.min(lines,16) do
+            local region=_G["EchoLedgerBindingScanTextLeft"..i]
+            local line=region and region:GetText()
+            if line and line~="" then
+                line=line:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):match("^%s*(.-)%s*$")
+                if line==ITEM_SOULBOUND or line=="Soulbound" then return "soul" end
+                if line==ITEM_BIND_TO_ACCOUNT or line==ITEM_BIND_ON_ACCOUNT or line==ITEM_ACCOUNTBOUND or line==ITEM_BNETACCOUNTBOUND
+                    or line==ITEM_BIND_TO_BNETACCOUNT or line=="Account Bound" or line=="Binds to account"
+                    or line=="Binds to Blizzard account" or line=="Binds to Battle.net account"
+                    or line=="Battle.net Account Bound" or line==ITEM_CONJURED or line=="Conjured Item"
+                    or line==ITEM_QUEST_ITEM or line=="Quest Item" then return "restricted" end
+                if line==ITEM_BIND_ON_PICKUP or line=="Binds when picked up" then state="bop"
+                elseif state=="free" and (line==ITEM_BIND_ON_EQUIP or line=="Binds when equipped") then state="boe" end
+            end
+        end
+        return state
+    end
+    local labels={boe={"BoE","E"," boe binds when equipped"},bop={"BoP","P"," bop binds when picked up"},
+        soul={"SB","S"," sb soulbound"}}
+    local points={"TOPLEFT","TOP","CENTER","BOTTOM"}
+    function UI.itemBinding(b,c,group,q,loading)
+        local state
+        if b.link and not loading and b.bag>=0 and (group==2 or c.boe or c.bop or c.soul or c.protectBoe) then
+            local rev=revision[b.bag] or 0
+            if b.bindingLink~=b.link or b.bindingRev~=rev or b.binding=="pending" or not b.binding then
+                local ok,result=pcall(scan,b)
+                if scanner then scanner:Hide() end
+                state=ok and result or "pending"
+                if group~=2 and state=="pending" then state="unknown" end
+                b.bindingLink=b.link;b.bindingRev=rev
+                if state=="pending" and (UI.bagAttempts or 0)<5 then
+                    UI.pendingItems=UI.pendingItems or {};UI.pendingItems[b.itemID]=true
+                    UI.bagRetry=UI.bagRetry or (.5*2^(UI.bagAttempts or 0))
+                end
+            else state=b.binding end
+        else b.bindingLink=nil end
+        b.binding=state
+        b.auction=group==2 and (state=="boe" or state=="free" and c.ahMode==1) and q>=c.ahQuality-1
+        local spec=labels[state]
+        if spec then b.search=b.search..spec[3] end
+        local tag=b.bindingTag
+        if not spec or not c[state] then
+            if tag then tag:Hide() end
+            return
+        end
+        if not tag then
+            tag=CreateFrame("Frame",nil,b);b.bindingTag=tag
+            tag:EnableMouse(false);tag:SetFrameLevel(b:GetFrameLevel()+9)
+            tag.bg=fill(tag,.008,.017,.03,.94)
+            tag.label=text(tag,0,0,26,"CENTER","GameFontNormal")
+            tag.label:ClearAllPoints();tag.label:SetPoint("CENTER");UI.fonts[tag.label]=nil
+        end
+        local tint=palette[c[state.."Tint"]-1] or palette[db.hud.accent] or palette[1]
+        local anchor=c.bindAnchor
+        if b.favorite and anchor==1 then anchor=2 end
+        if b.affix and c.affixMarks and anchor<=2 and (c.bindSize>10 or b.favorite) then anchor=3 end
+        local size=c.bindSize
+        local dots=c.bindStyle==3
+        local title=spec[c.bindStyle] or ""
+        local w=dots and size or math.min(35,math.ceil(#title*size*.65)+4)
+        tag:SetSize(w,dots and size or size+2)
+        tag:ClearAllPoints();tag:SetPoint(points[anchor],anchor==1 and 1 or 0,anchor<=2 and -1 or anchor==4 and 2 or 0)
+        if dots then tag.bg:SetTexture(tint[3],tint[4],tint[5],1);tag.label:Hide()
+        else
+            tag.bg:SetTexture(.008,.017,.03,.94)
+            if tag.fontSize~=size then panelFont(tag.label,{typeface=1},size,false);tag.fontSize=size end
+            tag.label:SetWidth(w);tag.label:SetHeight(size+2);tag.label:SetText(tint[2]..title);tag.label:Show()
+        end
+        tag:Show()
+    end
+end
 local function itemHover(b)
     if not UI.tips("inventory") then return end
     if not b.link then return end
@@ -12461,6 +12676,8 @@ local function itemHover(b)
     GameTooltip:SetBagItem(b.bag,b.slot)
     if GameTooltip.AddLine then
         if b.affix then UI.affixHint(b) end
+        if b.protectedBoe then GameTooltip:AddLine(b.binding=="pending" and "Checking item binding" or "BoE vendor protection",.38,1,.65) end
+        if b.context then GameTooltip:AddLine("Right-click for item actions",.55,.88,1) end
         if b.favorite then GameTooltip:AddLine("Pinned  /  "..b.pinSource,.98,.79,.32) end
         if bags.pinning then
             GameTooltip:AddLine("Left-click to "..(b.favorite and "unpin" or "pin").." this item, all stacks",.54,.9,1)
@@ -12513,20 +12730,122 @@ function UI.trackLoot()
         bags.page=1;UI.bagDirty=true
     end
 end
-local function pinClick(self,mouse)
-    if mouse=="RightButton" then return end
+local function pinClick(self,mouse,quick)
     local slot=self.slotButton
-    if not bags.pinning then say("Favorite protected. Use Pins to unmark it first.");return end
+    if not quick and not bags.pinning and slot.protectedBoe then
+        say(slot.binding=="pending" and "Waiting for binding data." or "BoE protected. Change Protect BoE in Inventory settings to sell.")
+        return
+    end
+    if mouse=="RightButton" then return end
+    if not quick and not bags.pinning then say("Favorite protected. Use Pins to unmark it first.");return end
     local id=slot.itemID
     if not id then say("Waiting for item data.");return end
     local liveID=GetContainerItemID and GetContainerItemID(slot.bag,slot.slot)
         or (GetContainerItemLink and itemKey(GetContainerItemLink(slot.bag,slot.slot)))
     if (GetContainerItemID or GetContainerItemLink) and liveID~=id then UI.refreshBags();return end
     local profile=UI.saved or db
-    local remove=slot.favorite or (IsShiftKeyDown and IsShiftKeyDown())
+    local remove=slot.favorite or (not quick and IsShiftKeyDown and IsShiftKeyDown())
     profile.favoriteItems[id]=not remove or nil
     bags.signature=nil
     UI.refreshBags()
+end
+-- Only selection and display live here. Ordinary item use stays on the client template.
+do
+    local function available()
+        return not locked() and not UI.merchant and not bags.pinning
+            and not (MerchantFrame and MerchantFrame:IsShown())
+            and not (TradeFrame and TradeFrame:IsShown())
+            and not (BankFrame and BankFrame:IsShown())
+            and not (MailFrame and MailFrame:IsShown())
+            and not (AuctionFrame and AuctionFrame:IsShown())
+    end
+    local function valid(p)
+        local b=p.slot
+        if not b or not bags:IsShown() or not b:IsShown() or not available() then return false end
+        if GetCursorInfo and GetCursorInfo() or CursorHasItem and CursorHasItem() then return false end
+        local icon,count,busy,_,_,_,link=GetContainerItemInfo(b.bag,b.slot)
+        link=link or (GetContainerItemLink and GetContainerItemLink(b.bag,b.slot))
+        return icon and not busy and link==p.link and b.itemID==p.itemID and count==p.count
+    end
+    local function build()
+        local p=CreateFrame("Frame","EchoLedgerItemMenu",bags)
+        bags.itemMenu=p;p:SetSize(228,147);p:EnableMouse(true);p:SetClampedToScreen(true)
+        p:SetFrameStrata("DIALOG");p:SetFrameLevel(bags:GetFrameLevel()+48)
+        fill(p,.017,.031,.052,1);rect(p,0,0,228,2,.29,.85,.76)
+        if UISpecialFrames then table.insert(UISpecialFrames,"EchoLedgerItemMenu") end
+        p.name=text(p,10,7,179);p.note=text(p,10,29,208)
+        if p.name.SetWordWrap then p.name:SetWordWrap(false) end
+        p.close=bagButton(p,7,5,24,"X",function() p:Hide() end,true)
+        p.favorite=bagButton(p,8,51,212,"Favorite",function()
+            local ok=valid(p);p:Hide()
+            if ok then pinClick(p,"LeftButton",true) else UI.refreshBags() end
+        end)
+        -- A native bag button preserves right-click item handling for loot containers.
+        local host=CreateFrame("Frame",nil,p);p.host=host
+        host:SetSize(212,24);host:SetPoint("TOPLEFT",8,-79)
+        fill(host,.055,.13,.18,1)
+        local use=CreateFrame("Button","EchoLedgerContextUse",host,"ContainerFrameItemButtonTemplate")
+        p.use=use;use:SetSize(22,22);use:SetPoint("LEFT",2,0)
+        use:RegisterForClicks("RightButtonUp")
+        if use.SetHitRectInsets then use:SetHitRectInsets(0,-188,0,0) end
+        text(host,29,3,179,"CENTER"):SetText(mint.."Right-click to use")
+        if use.HookScript then use:HookScript("PostClick",function() p:Hide() end) end
+        p.delete=bagButton(p,8,110,212,"Delete",function()
+            if not valid(p) or p.slot.favorite or not db.hud.inventory.allowDelete then p:Hide();return end
+            if not p.confirm then
+                p.confirm=true;p.host:Hide();p.favorite:Hide()
+                p.note:SetText(gold.."Delete this stack? x"..p.count)
+                p.delete:ClearAllPoints();p.delete:SetPoint("TOPLEFT",8,-63)
+                caption(p.delete,"|cffff7766Confirm delete","Delete this stack")
+                p.cancel:Show();return
+            end
+            local b=p.slot
+            p:Hide()
+            if not (PickupContainerItem and GetCursorInfo and ClearCursor) then return end
+            PickupContainerItem(b.bag,b.slot)
+            local kind,id,link=GetCursorInfo()
+            if kind~="item" or id~=p.itemID or link and link~=p.link then
+                if kind=="item" then ClearCursor() end
+                return
+            end
+            if DeleteCursorItem then DeleteCursorItem()
+            else say("Drop the item outside the bag to finish deleting it.") end
+        end)
+        p.cancel=bagButton(p,8,110,212,"Cancel",function() p:Hide() end)
+        return p
+    end
+    function UI.showItemMenu(b)
+        if not b.context or not b.itemID or not available() then return end
+        if UI.bagDirty then UI.refreshBags();return end
+        local p=bags.itemMenu or build()
+        p.slot=b;p.slotButton=b;p.link=b.link;p.itemID=b.itemID;p.count=b.count
+        if not valid(p) then p:Hide();return end
+        if GameTooltip.Hide then GameTooltip:Hide() end
+        p.confirm=false;p.cancel:Hide();p.favorite:Show();p.host:Show()
+        p.host:SetID(b.bag);p.use:SetID(b.slot)
+        local icon=_G.EchoLedgerContextUseIconTexture
+        if icon then icon:SetTexture(b.bagArt) end
+        p.name:SetText(mint..b.itemName)
+        local count=0
+        for _,other in pairs(bags.itemFrame.items) do
+            if other.itemID==b.itemID then count=count+other.count end
+        end
+        p.note:SetText(muted.."In view  x"..count.."   #"..b.itemID)
+        caption(p.favorite,b.favorite and gold.."Unfavorite all copies" or mint.."Favorite all copies","Same item ID, including future pickups")
+        local canDelete=db.hud.inventory.allowDelete and not b.favorite
+        show(p.delete,canDelete);p:SetHeight(canDelete and 141 or 111)
+        p.delete:ClearAllPoints();p.delete:SetPoint("TOPLEFT",8,-110)
+        caption(p.delete,"|cffff8778Delete stack  x"..b.count,"Delete this stack")
+        p:ClearAllPoints();p:SetPoint("TOPLEFT",b,"TOPRIGHT",5,0);p:Show()
+    end
+    function UI.itemClicks(b,c)
+        local enabled=c.itemMenu and b.itemID and available() and true or false
+        if b.context~=enabled then
+            b.context=enabled
+            if enabled then b:RegisterForClicks("LeftButtonUp")
+            else b:RegisterForClicks("LeftButtonUp","RightButtonUp") end
+        end
+    end
 end
 local function makeItem(parent,bag,index)
     -- One permanent identity per container slot, independent of sorting and pages.
@@ -12562,8 +12881,13 @@ local function makeItem(parent,bag,index)
     guard:SetScript("OnLeave",function() UI.hover(b,false);if GameTooltip:IsOwned(b) then GameTooltip:Hide() end end)
     guard:EnableMouseWheel(true);guard:SetScript("OnMouseWheel",function(_,d) turnPage(-d) end)
     b:SetScript("OnEnter",function(self) UI.hover(self,true);itemHover(self) end);b.UpdateTooltip=itemHover
+    local function menuClick(self,mouse)
+        if mouse=="RightButton" then UI.showItemMenu(self) end
+    end
+    if not b.HookScript then b:SetScript("OnMouseUp",menuClick) end
     if b.HookScript then
         b:HookScript("OnLeave",function(self) UI.hover(self,false) end)
+        b:HookScript("OnMouseUp",menuClick)
         b:HookScript("OnHide",function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
     end
     b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",function(_,d) turnPage(-d) end)
@@ -12733,6 +13057,7 @@ local function inventoryFrame()
     head:SetScript("OnDragStop",stop)
     UI.resizeEdges(f,start,stop)
     f:SetScript("OnHide",function()
+        if f.itemMenu then f.itemMenu:Hide() end
         UI.bagRetry=nil;UI.pendingItems=nil
         if UI.inventoryMenu then UI.inventoryMenu:Hide() end
         f.pinning=false
@@ -12786,7 +13111,7 @@ local function inventoryFrame()
     if UISpecialFrames then table.insert(UISpecialFrames,"EchoLedgerInventory") end
     return f
 end
-local bagTabs={"Main","Gear","Use","Quest","Other","Slots","Fav","Pins","Affix"}
+local bagTabs={"Main","Gear","Use","Quest","Other","Slots","Fav","Pins","Affix","AH"}
 -- The organizer has no container actions. Its rows refer to real slots only
 -- for tooltips and for validating the saved item ID when a rule is changed.
 do
@@ -12972,19 +13297,20 @@ local function bagGrid(f,v,c,color)
         v.none:SetText(muted.."No matching items")
     end
     local tabs=v.tabs;tabs:Show();tabs:SetWidth(width)
-    if not c.grid and v.filter~=7 and v.filter~=9 then v.filter=1 end
-    local size=math.floor(width/(c.grid and #bagTabs or 4))
+    if (v.filter==10 and not c.ahTab) or not c.grid and v.filter~=7 and v.filter~=9 and v.filter~=10 then v.filter=1 end
+    local size=math.floor(width/((c.grid and 9 or 4)+(c.ahTab and 1 or 0)))
     for i,name in ipairs(bagTabs) do
         local b=tabs[i];local active=f.pinning and i==8 or not f.pinning and i==v.filter
-        local position=c.grid and (i==9 and 3 or i>2 and i+1 or i)
+        local position=i==10 and (c.grid and 10 or 5) or c.grid and (i==9 and 3 or i>2 and i+1 or i)
             or i==1 and 1 or i==9 and 2 or i==7 and 3 or 4
         b:ClearAllPoints();b:SetPoint("TOPLEFT",(position-1)*size,0)
-        show(b,c.grid or i==1 or i>=7)
+        show(b,i~=10 and (c.grid or i==1 or i>=7) or i==10 and c.ahTab)
         b:SetWidth(size-2);b.label:SetWidth(size-2)
         b.bg:SetTexture(.05,active and .21 or .09,active and .28 or .13,1)
         local label=i==8 and f.pinning and "Done" or i==9 and size<48 and "Aff" or name
         caption(b,(active and color[2] or muted)..label,i==7 and "Favorites" or label,
-            i==9 and "Affixed items hidden from Main. Pinned items stay in Fav."
+            i==10 and "Potential auction gear. Check eligibility at the auction house."
+            or i==9 and "Affixed items hidden from Main. Pinned items stay in Fav."
             or i==8 and "Open the favorites organizer. Search and pin individual items."
             or i==7 and "Pinned items are protected at merchants."
             or i==6 and "Real bag order, including empty slots" or "Filter the item grid")
@@ -13029,10 +13355,14 @@ local function bagGrid(f,v,c,color)
             slot.favorite=pinned==true
             if slot.favorite then favorites=favorites+1 end
             show(slot.star,slot.favorite)
-            show(slot.guard,link and (f.pinning or merchant and (slot.favorite or loading)))
+            UI.itemBinding(slot,c,group,q,loading)
+            UI.itemClicks(slot,c)
+            slot.protectedBoe=merchant and c.protectBoe and (slot.binding=="boe" or slot.binding=="pending")
+            show(slot.guard,link and (f.pinning or merchant and (slot.favorite or loading or slot.protectedBoe)))
             local visible=v.filter==6 or group==v.filter or (v.filter==9 and slot.affix~=nil)
                 or (v.filter==1 and not slot.affix and (group~=6 or c.emptySlots))
-            if v.filter==7 then visible=slot.favorite
+            if v.filter==10 then visible=slot.auction and (not slot.favorite or c.ahPinned)
+            elseif v.filter==7 then visible=slot.favorite
             elseif slot.favorite and v.filter~=6 then visible=false end
             if visible and c.match and slot.MatchesSearch and not slot:MatchesSearch() then visible=false end
             slot:SetAlpha((c.match or slot:MatchesSearch()) and 1 or .28)
@@ -13239,6 +13569,7 @@ function UI.changeBagSetting(key)
     if UI.saved then UI.sync(true) end
 end
 function UI.refreshBags()
+    if bags and bags.itemMenu then bags.itemMenu:Hide() end
     UI.bagDirty=false
     if UI.inventoryMenu and UI.inventoryMenu:IsShown() then UI.inventoryMenu:paint() end
     local ok,err=pcall(paintInventory)
@@ -14584,6 +14915,13 @@ function UI.buildGroups()
                 row.mark=rect(row,0,0,3,1,1,.8,.24);row.mark:SetDrawLayer("ARTWORK")
                 row.name=text(row,5,0,50);row.value=text(row,0,0,45,"RIGHT")
                 if key=="party" then
+                    row.dpsBox=CreateFrame("Frame",nil,row)
+                    local d=row.dpsBox
+                    d:EnableMouse(false);fill(d,.028,.052,.082,.97)
+                    d.bar=rect(d,0,0,1,3,.19,.81,.76)
+                    d.bar:ClearAllPoints();d.bar:SetPoint("BOTTOMLEFT")
+                    d.value=text(d,0,0,50,"CENTER")
+                    d.label=text(d,0,0,50,"CENTER")
                     row.powerText=text(row,5,0,50)
                     row.effects={};row.powerBack=rect(row,0,0,1,1,.025,.04,.07,.95)
                 end
@@ -14688,6 +15026,10 @@ local function hit(row,parent,key)
         if UI.tips(key) and UnitExists(u) and GameTooltip.SetUnit then
             GameTooltip:SetOwner(self,"ANCHOR_RIGHT");GameTooltip:SetUnit(u)
             if row.effects then
+                if row.dpsBox:IsShown() and row.dpsBox.total then
+                    local d=row.dpsBox
+                    GameTooltip:AddLine((d.last and "Last fight" or "Current fight").."   "..number(d.total).." damage   "..number(d.rate).." DPS",.46,.92,.85)
+                end
                 for _,b in ipairs(row.effects) do
                     if b.title then GameTooltip:AddLine((b.bad and "|cffff756e" or "|cff65ebbd")..b.title.."|r") end
                 end
@@ -14705,7 +15047,9 @@ function UI.groupLayout(f,c)
         return
     end
     local w,h,g,n=c.width,c.height,c.gap,c.columns
-    local span=(w+g)*n-g
+    f.dpsExtra=f.key=="party" and c.dps and c.dpsWidth+2 or 0
+    local stride=w+f.dpsExtra
+    local span=(stride+g)*n-g
     local depth=math.ceil(#f.cells/n)*(h+g)-g
     f:SetSize(span,depth)
     f.skin.cfg=c;f.skin:SetSize(span,depth);f.paintedCount=nil
@@ -14734,7 +15078,15 @@ function UI.groupLayout(f,c)
         end
     end
     for i,row in ipairs(f.cells) do
-        local x,y=(i-1)%n*(w+g),math.floor((i-1)/n)*(h+g)
+        local x,y=(i-1)%n*(stride+g),math.floor((i-1)/n)*(h+g)
+        if row.dpsBox then
+            local d=row.dpsBox
+            d:SetSize(c.dpsWidth,h);d:ClearAllPoints();d:SetPoint("TOPLEFT",row,"TOPRIGHT",2,0)
+            d.value:SetSize(c.dpsWidth,h>=35 and h-15 or h-3)
+            d.label:ClearAllPoints();d.label:SetPoint("BOTTOM",0,3);d.label:SetSize(c.dpsWidth,13)
+            panelFont(d.value,c,math.min(14,c.fontSize),true);panelFont(d.label,c,10,false)
+            show(d.label,h>=35);show(d,c.dps)
+        end
         row:ClearAllPoints();row:SetPoint("TOPLEFT",f,"TOPLEFT",x,-y);row:SetSize(w,h)
         local bar=h-(c.power and 4 or 0)
         row.span=w
@@ -14751,7 +15103,7 @@ function UI.groupLayout(f,c)
             if f.activeHits then
                 local b=row.hit or hit(row,f.anchor,f.key);row.hit=b
                 if not editMode then
-                    b:ClearAllPoints();b:SetPoint("TOPLEFT",f.anchor,"TOPLEFT",x,-y);b:SetSize(w,h)
+                    b:ClearAllPoints();b:SetPoint("TOPLEFT",f.anchor,"TOPLEFT",x,-y);b:SetSize(stride,h)
                 end
                 b:Hide()
                 RegisterStateDriver(b,"visibility","["..(editMode and "combat," or "").."group:"..f.key..",@"..row.unit..",exists] show; hide")
@@ -14860,10 +15212,34 @@ function UI.drawGroup(f)
     local demo=preview and (count==0 or UI.sample)
     if demo then count=#f.cells end
     if f.paintedCount~=count then
-        f.skin:SetSize(math.min(count,c.columns)*(c.width+c.gap)-c.gap,math.ceil(count/c.columns)*(c.height+c.gap)-c.gap)
+        f.skin:SetSize(math.min(count,c.columns)*(c.width+(f.dpsExtra or 0)+c.gap)-c.gap,math.ceil(count/c.columns)*(c.height+c.gap)-c.gap)
         f.paintedCount=count
     end
     UI.previewTag(f,demo or not enabled(c))
+    if key=="party" and c.dps then
+        local peak=0
+        for i=1,count do
+            local row=f.cells[i]
+            local d=row.dpsBox
+            local rate,total,last
+            if demo then rate=1160-i*156;total=rate*37
+            elseif EchoLedgerPartyDPS then rate,total,last=EchoLedgerPartyDPS(row.unit) end
+            if last and not c.dpsLast then rate=nil;total=nil end
+            d.rate=rate;d.total=total;d.last=last
+            peak=math.max(peak,rate or 0)
+        end
+        for i=1,count do
+            local d=f.cells[i].dpsBox
+            local rate=d.rate
+            setLabel(d.value,rate and number(rate) or muted.."-")
+            setLabel(d.label,demo and gold.."Sample" or rate and d.last and muted.."Last DPS" or mint.."DPS")
+            show(d.bar,rate and rate>0)
+            if rate and rate>0 then
+                d.bar:SetWidth(math.max(1,c.dpsWidth*rate/peak))
+                if rate==peak then d.bar:SetTexture(.98,.73,.32,1) else d.bar:SetTexture(.19,.81,.76,1) end
+            end
+        end
+    end
     for i,row in ipairs(f.cells) do
         show(row,i<=count)
         if i<=count then paint(row,c,i,demo,key=="raid") end
@@ -17175,6 +17551,9 @@ local function panelSettings()
             numberOpt(g,"fontSize","Text size",9,16,1)
             selectOpt(g,"typeface","Typeface",{"Consolas","Friz","Arial"})
             if i==1 then
+                toggle(g,"dps","Party DPS","Show observed damage per second beside party frames. Gold marks the leader.")
+                toggle(g,"dpsLast","Keep last DPS","Keep the last fight visible until the next fight starts.")
+                numberOpt(g,"dpsWidth","DPS width",54,108,2," px")
                 toggle(g,"leaveButton","Leave button","One click leaves your current party.")
                 toggle(g,"replace","Hide native party")
                 toggle(g,"current","HP beside %")
@@ -17358,6 +17737,11 @@ local function panelSettings()
             numberOpt(c,"barAlpha","Bar opacity",10,100,5,"%")
             selectOpt(c,"barBasis","Bar length",{"Top source","Total share"})
             numberOpt(c,"width","Width",320,1000,10);numberOpt(c,"height","Height",170,800,10)
+            toggle(db,"saveCombat","Save to disk","Off keeps new totals, reports and procs in this session. On resumes your saved archive. This preference stays outside presets.")
+            toggle(c,"resetDungeon","Reset on dungeon entry","Clear the meter when entering a dungeon. Reports are kept.")
+            toggle(c,"resetRaid","Reset on raid entry","Clear the meter on entering a raid instance.")
+            toggle(c,"resetPvP","Reset on PvP entry","Reset in arenas and battlegrounds.")
+            toggle(c,"resetGroup","Reset on joining a group","Reset once when joining a party or raid from solo.")
             toggle(c,"elements","Elements","Show damage school colors beside each skill and Echo. Hover for amounts.")
             toggle(h.healFX,"efficiency","Heal efficiency","Healing tab percentage shows effective healing divided by raw healing instead of share.")
             item("Healing visuals","Open",function() UI.openPage("Vitals");edit.list:findLabel("Healing numbers") end,"Floating numbers, colors and incoming heals.",true)
@@ -17631,6 +18015,22 @@ local function panelSettings()
         local accents={"Theme"}
         for _,color in ipairs(colorsList) do accents[#accents+1]=color end
         selectOpt(bag,"accent","Accent",accents)
+        toggle(bag,"itemMenu","Right-click item menu","Right-click for favorites and item actions. At merchants, right-click still sells unprotected items.")
+        toggle(bag,"allowDelete","Show Delete action","Only outside combat and vendors. Favorites must be unfavorited first.")
+        toggle(bag,"boe","BoE badge","Binds when equipped. Search boe to find these items.")
+        selectOpt(bag,"boeTint","BoE color",accents)
+        toggle(bag,"bop","BoP badge","Binds when picked up. Already soulbound copies show Bound instead.")
+        selectOpt(bag,"bopTint","BoP color",accents)
+        toggle(bag,"soul","Soulbound badge","SB means soulbound. Account-bound items are excluded from AH.")
+        selectOpt(bag,"soulTint","Soulbound color",accents)
+        selectOpt(bag,"bindStyle","Binding badge style",UI.bindStyles)
+        selectOpt(bag,"bindAnchor","Binding position",UI.bindAnchors)
+        numberOpt(bag,"bindSize","Binding badge size",8,14,1," px")
+        toggle(bag,"ahTab","Show AH tab","Likely auctionable gear based on its current binding. The auction house decides eligibility.")
+        selectOpt(bag,"ahMode","AH gear",UI.ahModes)
+        selectOpt(bag,"ahQuality","AH minimum quality",UI.ahGrades)
+        toggle(bag,"ahPinned","Include favorites in AH","Favorites keep their vendor protection.")
+        toggle(bag,"protectBoe","Protect BoE at vendors","Block sales of unbound BoE items through this inventory, even with badges off.")
         numberOpt(bag,"opacity","Opacity",40,100,5,"%")
         toggle(bag,"quality","Quality colors","Use item quality colors for borders and names. Off uses the panel accent.")
         toggle(bag,"levels","Gear item level")
@@ -17638,7 +18038,7 @@ local function panelSettings()
         toggle(bag,"match","Hide nonmatches","Off keeps extra items dimmed while searching.")
         toggle(bag,"emptySlots","Empty slots in All")
         numberOpt(bag,"empty","Empty slot art",0,100,4,"%")
-        item("Favorites","Open Pins",UI.openPins,"Manage saved items and types in a separate screen.",true)
+        item("Favorites","Open Pins",UI.openPins,"Manage favorites by exact item ID.",true)
         toggle(bag,"autoSort","Sort on open","Use DragonUI to organize all carried items when you open all bags.")
         item("Restore defaults","Reset bags",function()
             change(function() h.inventory=layoutDefaults().hud.inventory end)
@@ -18093,6 +18493,7 @@ close=function(commit)
         if UI.classDraft then EchoLedgerClassLayouts=UI.classDraft end
         local result=snapshot(db)
         for _,k in ipairs(keys) do UI.saved[k]=result[k] end
+        UI.saved.saveCombat=db.saveCombat==true
         UI.saved.layoutSlots=UI.slots
         UI.saved.namedPresets=UI.presets
     end
@@ -18959,7 +19360,19 @@ function UI.init()
         pcall(eventFrame.RegisterEvent,eventFrame,"NAME_PLATE_UNIT_ADDED")
         pcall(eventFrame.RegisterEvent,eventFrame,"NAME_PLATE_UNIT_REMOVED")
     end
+    local bagContexts={BANKFRAME_OPENED=true,BANKFRAME_CLOSED=true,MAIL_SHOW=true,MAIL_CLOSED=true,
+        AUCTION_HOUSE_SHOW=true,AUCTION_HOUSE_CLOSED=true,TRADE_SHOW=true,TRADE_CLOSED=true}
+    for event in pairs(bagContexts) do eventFrame:RegisterEvent(event) end
     local function layoutEvent(_,event,token,success)
+        local inventory=EchoLedgerInventory
+        if inventory and inventory:IsShown() then
+            if bagContexts[event] or event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED" then
+                if inventory.itemMenu then inventory.itemMenu:Hide() end
+                UI.bagDirty=true
+            elseif event=="BAG_UPDATE" or event=="ITEM_LOCK_CHANGED" then
+                if inventory.itemMenu then inventory.itemMenu:Hide() end
+            end
+        end
         if event=="SPELLS_CHANGED" or event=="UPDATE_SHAPESHIFT_FORMS" or event=="UNIT_PET" and token=="player"
             or shaman and event=="ACTIONBAR_SLOT_CHANGED" and (not token or token==0 or type(token)=="number" and token>=133 and token<=144) then
             UI.classActionsChanged(event=="SPELLS_CHANGED")
@@ -19002,13 +19415,14 @@ function UI.init()
         end
         if event=="UNIT_AURA" and token and tokens[token] then auraDirty[token]=true;return end
         if event=="MERCHANT_SHOW" or event=="MERCHANT_CLOSED" then
-            UI.merchant=event=="MERCHANT_SHOW";UI.refreshBags();return
+            UI.merchant=event=="MERCHANT_SHOW";UI.invalidateBinding();UI.refreshBags();return
         end
         if event=="SPELLS_CHANGED" or event=="PLAYER_TALENT_UPDATE" or event=="UNIT_PET" and token=="player" then UI.invalidateReferences() end
         if EchoLedgerCharacterSheet and EchoLedgerCharacterSheet:IsShown() and
             (event=="PLAYER_EQUIPMENT_CHANGED" or event=="UPDATE_INVENTORY_DURABILITY" or (event=="GET_ITEM_INFO_RECEIVED" and EchoLedgerCharacterSheet.waiting)
              or event=="PLAYER_LEVEL_UP" or event=="SPELLS_CHANGED") then EchoLedgerCharacterSheet.dirty=true end
         if event=="PLAYER_EQUIPMENT_CHANGED" then
+            UI.invalidateBinding()
             if EchoLedgerInventory and EchoLedgerInventory:IsShown() then UI.bagDirty=true end
             return
         end
@@ -19018,6 +19432,7 @@ function UI.init()
             return
         end
         if event=="BAG_UPDATE" or event=="ITEM_LOCK_CHANGED" then
+            if event=="BAG_UPDATE" then UI.invalidateBinding(token) end
             UI.lootAttempts=0;UI.lootDelay=.15
             UI.bagAttempts=0;UI.bagRetry=nil
             if UI.merchant and event=="BAG_UPDATE" then UI.refreshBags() else UI.bagDirty=true end
@@ -19268,22 +19683,62 @@ function UI.frameTime(s,dt,cost)
     if s.seconds>=90 then UI.endPerf() end
 end
 end
-driver:RegisterEvent("PLAYER_ENTERING_WORLD")
-driver:SetScript("OnEvent",function()
-    if db then return end
+do
+    local zone,grouped
+    function UI.resetContext(initial,event)
+        local cfg=(UI.saved or db).meter
+        local group=(GetNumPartyMembers and GetNumPartyMembers() or 0)>0 or (GetNumRaidMembers and GetNumRaidMembers() or 0)>0
+        local clear=not initial and cfg.resetGroup and grouped==false and group
+        grouped=group
+        if initial or event=="PLAYER_ENTERING_WORLD" or event=="ZONE_CHANGED_NEW_AREA" then
+            local name,kind,difficulty
+            if GetInstanceInfo then name,kind,difficulty=GetInstanceInfo() end
+            if not kind and IsInInstance then local inside;inside,kind=IsInInstance() end
+            if kind then
+                local id=kind.."/"..(name or "").."/"..(difficulty or 0)
+                if not initial and zone~=id then
+                    clear=clear or kind=="party" and cfg.resetDungeon or kind=="raid" and cfg.resetRaid
+                        or (kind=="pvp" or kind=="arena") and cfg.resetPvP
+                end
+                zone=id
+            end
+        end
+        if clear then
+            -- Reset the real store immediately, even when the editor is previewing a draft.
+            reset(true,true)
+        end
+    end
+end
+for _,event in ipairs({"PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","PARTY_MEMBERS_CHANGED","RAID_ROSTER_UPDATE"}) do
+    driver:RegisterEvent(event)
+end
+driver:SetScript("OnEvent",function(_,event)
+    if db then UI.resetContext(false,event);return end
+    if event and event~="PLAYER_ENTERING_WORLD" then return end
     local log=EchoLedgerArchive()
     if type(log.meter)~="table" then log.meter={} end
     db=log.meter
-    if type(db.total)~="table" then db.total=blank() end
-    local total=db.total
+    db.saveCombat=db.saveCombat==true
+    -- Normalize existing saved totals without attaching a session to SavedVariables.
+    local total=type(db.total)=="table" and db.total or blank()
+    if db.saveCombat or db.total then db.total=total end
     if type(total.rows)~="table" then total.rows={} end
-    for i=1,4 do if type(total.rows[i])~="table" then total.rows[i]={} end end
+    for i=1,4 do
+        if type(total.rows[i])~="table" then total.rows[i]={} end
+        for key,row in pairs(total.rows[i]) do
+            if type(row)~="table" then total.rows[i][key]={name=tostring(key),n=tonumber(row) or 0,hits=0,extra=0}
+            else
+                if type(row.name)~="string" then row.name=tostring(key) end
+                row.n=tonumber(row.n) or 0;row.hits=tonumber(row.hits) or 0;row.extra=tonumber(row.extra) or 0
+            end
+        end
+    end
     if type(total.roles)~="table" then total.roles={} end
     total.seconds=tonumber(total.seconds) or 0;total.fights=tonumber(total.fights) or 0
     db.page=math.min(9,math.max(1,math.floor(tonumber(db.page) or 1)))
     db.mode=math.min(#modes,math.max(1,math.floor(tonumber(db.mode) or 1)))
     if db.overall==nil then db.overall=true end
-    buildStats();buildMeter();UI.init();statsUpdate();refresh()
+    buildStats();buildMeter();UI.init();UI.resetContext(true);statsUpdate();refresh()
 end)
 driver:SetScript("OnUpdate",function(_,dt)
     if not db then return end

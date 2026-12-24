@@ -125,7 +125,7 @@ SlashCmdList.ECHOLEDGERPANEL("stats");assert(s.hidden)
 SlashCmdList.ECHOLEDGERPANEL("home");assert(not s.hidden and m.scale==1)
 -- Fresh character, same client. Do not copy the other character's meter.
 oldArchive=EchoLedgerFights
-EchoLedgerFights=nil
+EchoLedgerFights={meter={saveCombat=true}}
 function UnitClass()return "Rogue","ROGUE" end
 function UnitName()return "Voododge" end
 function UnitPowerType()return 3 end
@@ -176,4 +176,3 @@ m.body.scripts.OnMouseWheel(nil,-100)
 assert(m.rows[29].data.n==1)
 """)
 print("Native stats, all meter tabs, combat resets, archive and panel controls passed.")
-

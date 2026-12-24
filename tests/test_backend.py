@@ -6,7 +6,7 @@ event("PLAYER_LEAVING_WORLD")
 assert(EchoLedgerCurrentFight()==nil and EchoLedgerHUDHit()==nil)
 assert(select(5,EchoLedgerHUDValues())==0)
 local rows={{},{},{},{}}
-EchoLedgerFights={"old fight",sequence=0,meter={total={rows=rows},mode=99,page=999}}
+EchoLedgerFights={"old fight",sequence=0,meter={saveCombat=true,total={rows=rows},mode=99,page=999}}
 owned={perks={{spellId=200404,stack=2}}}
 locked={perks={{spellId=200404,stack=1}}}
 function UnitClass()return "Shaman","SHAMAN" end
