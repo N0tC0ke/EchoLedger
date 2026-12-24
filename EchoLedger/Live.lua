@@ -1,3 +1,4 @@
+local function startCombat()
 -- Native combat, Echo state and the Rogue card advisor.
 local driver=CreateFrame("Frame")
 local ready,clock,nextRead,nextRogue=false,0,0,0
@@ -85,11 +86,16 @@ function EchoLedgerCurrentFight() return fight end
 local lastHitTime,lastHitAmount,lastHitCrit
 function EchoLedgerHUDHit() return lastHitTime,lastHitAmount,lastHitCrit end
 -- Read-only HUD data. Never restart a fight or reset the meter from a preset.
+-- Divide by measured combat time even for very short fights. At time zero
+-- there is no rate sample yet, so division yields zero for every metric.
+function EchoLedgerRateSeconds(seconds)
+    return seconds>0 and seconds or math.huge
+end
 function EchoLedgerHUDValues()
     local stacks=stackCount
     local t=fight
     if not t then return 0,0,0,0,stacks end
-    local seconds=math.max(.1,(t.stop or GetTime())-t.start)
+    local seconds=EchoLedgerRateSeconds((t.stop or GetTime())-t.start)
     local echoes=0
     for _,e in pairs(t.echoes) do echoes=echoes+e[2] end
     return t.damage/seconds,t.roles[8]/seconds,t.roles[1]/seconds,echoes/seconds,stacks
@@ -105,6 +111,89 @@ local function archive()
     return log
 end
 EchoLedgerArchive=archive
+
+-- Older fights remain independently addressable. Only repeated source labels
+-- and proc maps change representation. Preserve indices, sequence and totals.
+local compactHistory,nextCompact
+do
+    local recent,limit=64,512
+    local owner,lookup
+    local function unpackRow(log,row)
+        if not row:find("@",1,true) then return row end
+        return (row:gsub("~([SPHT])@(%d+),",function(kind,n)
+            return "~"..kind..assert(log.sourceLabels[tonumber(n)])..","
+        end))
+    end
+    local function unpackProcs(data)
+        if type(data)~="string" then return data end
+        local t,pos={},1
+        while pos<=#data do
+            local first,last,len,count=data:find("(%d+),(%d+):",pos)
+            assert(first==pos and last+tonumber(len)<=#data)
+            pos=last+1
+            t[data:sub(pos,pos+len-1)]=tonumber(count)
+            pos=pos+len
+        end
+        return t
+    end
+    function EchoLedgerArchivedFight(index)
+        local log=archive()
+        local row=log[index]
+        if type(row)~="string" then return end
+        local seq=tonumber(row:match("^[^:]+:%d+:(%d+):"))
+        return unpackRow(log,row),unpackProcs(log.procHistory and log.procHistory[seq])
+    end
+    local function compact(log,index)
+        local row=log[index]
+        if type(row)~="string" or #row>32768 or row:find("@",1,true) then return end
+        local seq=tonumber(row:match("^[^:]+:%d+:(%d+):%u+:%d+:[%d.,]*:0,"))
+        if not seq then return end
+        local labels=log.sourceLabels or {}
+        log.sourceLabels=labels
+        if owner~=labels then
+            owner,lookup=labels,{}
+            for i,label in ipairs(labels) do lookup[label]=i end
+        end
+        local function token(kind,label)
+            local id=lookup[label]
+            if not id then
+                if #labels>=limit or #label<8 or #label>256 then return end
+                id=#labels+1;labels[id]=label;lookup[label]=id
+            end
+            return "~"..kind.."@"..id..","
+        end
+        local packed=row:gsub("~([SPHT])([%w_.%-]+),",token)
+        local history=log.procHistory
+        local counts=history and history[seq]
+        local encoded
+        if type(counts)=="table" then
+            local parts={}
+            for name,count in pairs(counts) do
+                if type(name)~="string" or type(count)~="number" or count<0 or count%1~=0 then return end
+                parts[#parts+1]=#name..","..count..":"..name
+            end
+            encoded=table.concat(parts)
+            local copy=unpackProcs(encoded)
+            for name,count in pairs(counts) do if copy[name]~=count then return end end
+        end
+        -- Verify a lossless round trip before committing either change.
+        if unpackRow(log,packed)~=row then return end
+        log[index]=packed
+        if encoded then history[seq]=encoded end
+    end
+    nextCompact=0
+    compactHistory=function()
+        local log=EchoLedgerFights
+        if type(log)~="table" or #log<=recent or (fight and not fight.stop) then return end
+        local index=(tonumber(log.compactedThrough) or 0)+1
+        if index>#log-recent or (InCombatLockdown and InCombatLockdown()) then return end
+        for i=index,math.min(index+3,#log-recent) do
+            local ok=pcall(compact,log,i)
+            if not ok then log.compactionErrors=(log.compactionErrors or 0)+1 end
+            log.compactedThrough=i
+        end
+    end
+end
 -- Keep observed cast/buff events separate from inferred cooldown triggers.
 local flowID=200237
 local pending,lastFlow={},nil
@@ -124,19 +213,95 @@ local function echoRow(id)
     if not row then row={id,0,0,0,0,0};fight.echoes[id]=row end
     return row
 end
+-- CLEU supplies no causal spell ID. Keep a short, bounded history and
+-- accept a candidate only if the matching target has one distinct skill.
+local function candidate(target,name,pet)
+    if not target or not name or not next(ownedIds) then return end
+    local recent=fight.recentSkills or {}
+    fight.recentSkills=recent
+    local i=(recent.cursor or 0)%24+1
+    recent.cursor=i
+    local entry=recent[i] or {}
+    recent[i]=entry
+    entry.at=GetTime();entry.target=target;entry.name=pet and ("Pet / "..name) or name
+end
+local function origin(target,now)
+    local recent=fight.recentSkills
+    if not recent or not target then return end
+    local name
+    for i=1,#recent do
+        local v=recent[i]
+        if now-v.at<=.18 and v.target==target then
+            if name and name~=v.name then return end
+            name=v.name
+        end
+    end
+    return name
+end
+local function linkSkill(row,name,signal,damage)
+    if not name then return end
+    local links=row.links or {}
+    row.links=links
+    local v=links[name]
+    if not v then
+        if (row.linkCount or 0)>=64 then return end
+        row.linkCount=(row.linkCount or 0)+1
+        v={damage=0};links[name]=v
+    end
+    if signal then v[signal]=(v[signal] or 0)+1 end
+    v.damage=v.damage+(damage or 0)
+end
+local function echoOrigin(row,target,signal,damage)
+    if not target then return end
+    local now=GetTime()
+    local state=row.targets and row.targets[target]
+    if signal=="remove" then
+        if state then row.targets[target]=nil;row.targetCount=row.targetCount-1 end
+        return
+    end
+    local name
+    if signal=="tick" then
+        -- Never link a tick to an unrelated new hit just before it.
+        if state and state.auraAt and now-state.auraAt<=30 then name=state.aura end
+        linkSkill(row,name,nil,damage)
+        return
+    end
+    if signal~="casts" and state and state.castAt and now-state.castAt<=.35 then
+        name=state.cast
+    elseif signal=="direct" and state and state.auraAt and now-state.auraAt<=.18 then
+        name=state.aura
+    else name=origin(target,now) end
+    if signal=="casts" or signal=="auras" then
+        if not state then
+            if (row.targetCount or 0)>=32 then row.targets=nil;row.targetCount=0 end
+            row.targets=row.targets or {};state={};row.targets[target]=state
+            row.targetCount=(row.targetCount or 0)+1
+        end
+        if signal=="casts" then state.cast=name;state.castAt=now
+        else state.aura=name;state.auraAt=now end
+    end
+    linkSkill(row,name,signal,damage)
+end
 local function echoEvent(kind,source,target,player,id,name)
     if source~=player or not fight or fight.stop then return end
+    local echo=ownedIds[id] and id or ownedNames[name]
+    if not echo then
+        if kind=="SPELL_CAST_SUCCESS" then candidate(target,name) end
+        return
+    end
+    if kind=="SPELL_AURA_REMOVED" then
+        if fight.echoes[echo] then echoOrigin(fight.echoes[echo],target,"remove") end
+        return
+    end
     local suffix
     if kind=="SPELL_CAST_SUCCESS" then suffix=" cast"
     elseif kind=="SPELL_AURA_APPLIED" or kind=="SPELL_AURA_REFRESH" then suffix=" aura"
     else return end
-    local echo=ownedIds[id] and id or ownedNames[name]
-    if echo then
-        local row=echoRow(echo)
-        local k=suffix==" cast" and 4 or 5
-        row[k]=row[k]+1
-        procEvent((name or tostring(echo))..suffix)
-    end
+    local row=echoRow(echo)
+    local k=suffix==" cast" and 4 or 5
+    row[k]=row[k]+1
+    echoOrigin(row,target,k==4 and "casts" or "auras")
+    procEvent((name or tostring(echo))..suffix)
 end
 local function queueSpell(unit,name)
     if unit~="player" or not ownedIds[flowID] or not name or not GetSpellCooldown then return end
@@ -158,6 +323,7 @@ local function checkCooldowns(now,final)
                 if fight and not fight.stop and c.at>=fight.start-.5 then
                     procEvent("Temporal Flow ~")
                     local row=echoRow(flowID);row[7]=(row[7] or 0)+1
+                    linkSkill(row,c.name,"flow")
                 end
             end
         elseif not final and age<.45 then
@@ -200,12 +366,92 @@ SlashCmdList.ECHOLEDGERPROCS=function(arg)
     end
     if #keys==0 then DEFAULT_CHAT_FRAME:AddMessage("No tracked events yet.") end
 end
+-- Reports are separate from the durable raw combat log. Keep the hot path
+-- constant-time and retain just the five leading skills per finished stage.
+local function stageSnapshot(f,r,s,now)
+    s.seconds=math.max(0,now-r.since)
+    s.damage=f.damage-r.damage;s.heal=f.roles[8]-r.heal;s.taken=f.roles[1]-r.taken
+    s.procs=f.procCount-r.procs;s.hits=f.hits-r.hits;s.crits=f.crits-r.crits
+    s.tank=(f.roles[11]-r.tank)/1000
+end
+local function sealStage(f,r,now)
+    local s=r.active
+    if not s then return end
+    stageSnapshot(f,r,s,now)
+    s.top={}
+    for name,value in pairs(r.sources) do
+        if value>0 then
+            local j=#s.top+1
+            while j>1 and s.top[j-1].value<value do j=j-1 end
+            if j<=5 then
+                table.insert(s.top,j,{name=name,value=value})
+                s.top[6]=nil
+            end
+        end
+    end
+    r.active=nil
+end
+local function newStage(f,r,now)
+    sealStage(f,r,now)
+    r.since=#r.list==0 and f.start or now
+    r.damage=f.damage;r.heal=f.roles[8];r.taken=f.roles[1]
+    r.procs=f.procCount;r.hits=f.hits;r.crits=f.crits;r.tank=f.roles[11]
+    r.seen={};r.sources={};r.remaining=0;r.boss=nil;r.ended=nil
+    r.active={enemies=0,kills=0}
+    r.list[#r.list+1]=r.active
+end
+local function contact(guid,name)
+    if not guid or not fight or fight.stop then return end
+    local r=fight.report
+    local now=GetTime()
+    local known=r.seen[guid]
+    if known==2 or r.dead[guid] then return end
+    local boss=guid==r.boss
+    if not boss and (not known or now>=(r.check or 0)) then
+        r.check=now+.5
+        boss=(EchoLedgerIsBoss and EchoLedgerIsBoss(name)) or
+            (UnitClassification and UnitGUID("target")==guid and UnitClassification("target")=="worldboss")
+            or (UnitGUID("boss1")==guid)
+    end
+    local s=r.active
+    -- A target swap by itself is not a pull. Keep adds together with a
+    -- living boss, and wait for a new GUID after a clear or a quiet gap.
+    if s.enemies>0 and #r.list<32 and
+        ((boss and not r.boss) or (not known and (r.ended or (not r.boss and now-r.last>=4)))) then
+        newStage(fight,r,now);s=r.active;known=nil
+    end
+    r.last=now
+    if not known and s.enemies<256 then
+        r.seen[guid]=1;r.remaining=r.remaining+1;s.enemies=s.enemies+1
+        s.name=s.name or name
+    end
+    if boss and not r.boss then
+        r.boss=guid;s.boss=true;s.name=name or "Boss"
+    end
+end
+local function death(guid)
+    local r=fight and not fight.stop and fight.report
+    if not r or r.seen[guid]~=1 then return end
+    r.seen[guid]=2;r.remaining=r.remaining-1
+    if r.deaths<256 then r.dead[guid]=true;r.deaths=r.deaths+1 end
+    local s=r.active;s.kills=s.kills+1
+    if r.boss==guid then s.defeated=true end
+    if r.remaining==0 or s.defeated then r.ended=true end
+end
+function EchoLedgerLiveReport()
+    if not fight or fight.stop then return end
+    local r=fight.report
+    stageSnapshot(fight,r,r.active,GetTime())
+    return r
+end
 local function beginFight()
     fight={start=GetTime(),damage=0,hits=0,crits=0,procCount=0,healCount=0,takenCount=0,echoes={},skills={},owned=ownedIds}
     -- Taken, blocked, resisted, absorbed, dodged, parried, missed, effective
     -- healing, overheal, received, tank time, sample time, status+1, %, raw, tanking.
     fight.roles={0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
     fight.support={};fight.procs={}
+    fight.report={list={},dead={},deaths=0}
+    newStage(fight,fight.report,fight.start)
 end
 local function threat()
     if not fight or fight.stop then return end
@@ -254,6 +500,15 @@ local function finishFight()
     local ids={}
     for id,n in pairs(fight.owned) do ids[#ids+1]=id.."."..n end
     log[#log+1]=table.concat({log.profile,time(),log.sequence,class,UnitLevel("player"),table.concat(ids,","),summary()},":")
+    local r=fight.report
+    sealStage(fight,r,fight.stop)
+    if fight.hits>0 or fight.healCount>0 or fight.takenCount>0 then
+        log.reports=log.reports or {}
+        table.insert(log.reports,1,{list=r.list,sequence=log.sequence,stamp=time()})
+        log.reports[31]=nil
+    end
+    fight.report=nil;fight.recentSkills=nil
+    for _,row in pairs(fight.echoes) do row.targets=nil end
     if EchoLedgerRecordMeter then EchoLedgerRecordMeter(fight) end
 end
 -- Triggered spells from Ebonhold's Spell.dbc. Count confirmed hits or
@@ -265,10 +520,18 @@ local potency={[35542]=true,[35545]=true,[35546]=true,[35547]=true,[35548]=true}
 local damageEvents={SWING_DAMAGE=true,SPELL_DAMAGE=true,SPELL_PERIODIC_DAMAGE=true,
     RANGE_DAMAGE=true,DAMAGE_SHIELD=true,DAMAGE_SPLIT=true}
 local missEvents={SWING_MISSED=true,SPELL_MISSED=true,RANGE_MISSED=true,SPELL_PERIODIC_MISSED=true}
-local echoEvents={SPELL_CAST_SUCCESS=true,SPELL_AURA_APPLIED=true,SPELL_AURA_REFRESH=true}
-local function combat(_,kind,source,_,_,target,targetName,_,id,name,school,amount,over,six,swingCrit,block,absorb,crit)
+local echoEvents={SPELL_CAST_SUCCESS=true,SPELL_AURA_APPLIED=true,SPELL_AURA_REFRESH=true,SPELL_AURA_REMOVED=true}
+-- Named fields leave the compact numeric fight archive format intact.
+local function addSchool(row,damage,mask)
+    if damage<=0 or type(mask)~="number" or mask<1 or mask>127 or mask%1~=0 then return end
+    local totals=row.schools or {}
+    totals[mask]=(totals[mask] or 0)+damage
+    row.schools=totals
+end
+local function combat(_,kind,source,sourceName,_,target,targetName,_,id,name,school,amount,over,six,swingCrit,block,absorb,crit)
     if kind=="UNIT_DIED" or kind=="UNIT_DESTROYED" then
         if target then
+            death(target)
             summons[target]=nil
             if EchoLedgerTargetDied then EchoLedgerTargetDied(target) end
         end
@@ -308,10 +571,18 @@ local function combat(_,kind,source,_,_,target,targetName,_,id,name,school,amoun
             if real<=0 or not UnitAffectingCombat("player") then return end
             beginFight()
         end
+        if mine and not fight.report.boss and real>0 and UnitName and UnitCanAttack
+            and UnitCanAttack("player","target") and UnitAffectingCombat("target") then
+            local enemy=UnitName("target")
+            if (EchoLedgerIsBoss and EchoLedgerIsBoss(enemy)) or (UnitClassification and UnitClassification("target")=="worldboss") then
+                contact(UnitGUID("target"),enemy)
+            end
+        end
         local r=fight.roles
         if mine then
             r[8]=r[8]+real;r[9]=r[9]+waste
             support("H",name or "Heal",real,waste)
+            if real>0 and not ownedIds[id] and not ownedNames[name] then candidate(target,name,companion) end
         end
         if target==player then r[10]=r[10]+real end
         return
@@ -322,6 +593,7 @@ local function combat(_,kind,source,_,_,target,targetName,_,id,name,school,amoun
             if not UnitAffectingCombat("player") then return end
             beginFight()
         end
+        if not mine and kind~="ENVIRONMENTAL_DAMAGE" then contact(source,sourceName) end
         local r=fight.roles
         if missed then
             local why=kind=="SWING_MISSED" and id or amount
@@ -353,12 +625,22 @@ local function combat(_,kind,source,_,_,target,targetName,_,id,name,school,amoun
     if target==source or target==player then return end
     local echo=not companion and not swing and (ownedIds[id] and id or ownedNames[name])
     if not fight or fight.stop then beginFight() end
+    contact(target,targetName)
     if kind=="SPELL_DAMAGE" and not companion and not echo and counterHits[id] then
         procEvent(counterHits[id])
     end
-    if swing then amount,over,crit=id,name,swingCrit end
+    -- Spell damage has a separate impact school after overkill. Swing
+    -- events already carry the impact mask in the third payload field.
+    local mask=school
+    if swing then
+        amount,over,crit=id,name,swingCrit
+        if not mask or mask==0 then mask=1 end
+    elseif type(six)=="number" and six>0 and six<=127 then mask=six end
     local damage=math.max(0,(amount or 0)-math.max(0,over or 0))
     if damage>0 then lastHitTime,lastHitAmount,lastHitCrit=GetTime(),damage,crit end
+    local sources=fight.report.sources
+    local skill=swing and "Auto attack" or name or "Unknown"
+    sources[skill]=(sources[skill] or 0)+damage
     fight.damage=fight.damage+damage
     fight.hits=fight.hits+1
     if crit then fight.crits=fight.crits+1 end
@@ -372,6 +654,8 @@ local function combat(_,kind,source,_,_,target,targetName,_,id,name,school,amoun
             entry={(companion and "P" or "S")..encodeLabel(label).."."..keyIcon:lower(),0,0,0,0}
             fight.skills[key]=entry
         end
+        if damage>0 then candidate(target,label,companion) end
+        addSchool(entry,damage,mask)
         entry[2]=entry[2]+damage
         entry[3]=entry[3]+1
         if crit then entry[4]=entry[4]+1 end
@@ -379,6 +663,8 @@ local function combat(_,kind,source,_,_,target,targetName,_,id,name,school,amoun
     end
     if echo then
         local row=echoRow(echo)
+        echoOrigin(row,target,kind=="SPELL_PERIODIC_DAMAGE" and "tick" or "direct",damage)
+        addSchool(row,damage,mask)
         row[2]=row[2]+damage
         row[3]=row[3]+1
         if kind=="SPELL_PERIODIC_DAMAGE" then row[6]=row[6]+1
@@ -432,7 +718,21 @@ for _,event in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","PLAYER_TA
     "PLAYER_LEVEL_UP","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UNIT_SPELLCAST_SUCCEEDED",
     "COMBAT_LOG_EVENT_UNFILTERED"}) do driver:RegisterEvent(event) end
 pcall(driver.RegisterEvent,driver,"ACTIVE_TALENT_GROUP_CHANGED")
-driver:SetScript("OnEvent",function(_,event,...)
+-- One reusable accumulator. Do not retain combat payloads or individual samples.
+local cost={count=0,total=0,max=0}
+EchoLedgerEventCost=cost
+function EchoLedgerTimedHandler(fn,label)
+    return function(frame,event,...)
+        if not debugprofilestop then return fn(frame,event,...) end
+        local start=debugprofilestop()
+        fn(frame,event,...)
+        local ms=debugprofilestop()-start
+        if ms<0 then return end
+        cost.total=cost.total+ms;cost.count=cost.count+1
+        if ms>cost.max then cost.max=ms;cost.name=label or event end
+    end
+end
+driver:SetScript("OnEvent",EchoLedgerTimedHandler(function(_,event,...)
     if event=="PLAYER_ENTERING_WORLD" then
         watch();ready=true;nextRead=clock
     elseif event=="PLAYER_LEAVING_WORLD" then
@@ -448,10 +748,9 @@ driver:SetScript("OnEvent",function(_,event,...)
     elseif event=="PLAYER_REGEN_ENABLED" then
         finishFight();nextRead=clock
     else nextRead=math.min(nextRead,clock+.18) end
-end)
-driver:SetScript("OnUpdate",function(_,dt)
+end))
+local function liveTick(_,dt)
     if not ready then return end
-    clock=clock+dt
     if #pending>0 then checkCooldowns(GetTime()) end
     if clock>=nextRead then
         nextRead=clock+1
@@ -464,6 +763,18 @@ driver:SetScript("OnUpdate",function(_,dt)
         if rogue then EchoLedgerRipcurrentUpdate() end
     end
     if fight and not fight.stop and (not fight.sample or GetTime()-fight.sample>=.1) then threat() end
+end
+local measuredTick=EchoLedgerTimedHandler(liveTick,"Combat update")
+driver:SetScript("OnUpdate",function(frame,dt)
+    if not ready then return end
+    clock=clock+dt
+    if clock>=nextCompact then
+        nextCompact=clock+.12
+        compactHistory()
+    end
+    if #pending==0 and clock<nextRead and clock<nextRogue and
+        (not fight or fight.stop or fight.sample and GetTime()-fight.sample<.1) then return end
+    measuredTick(frame,dt)
 end)
 
 -- Ripcurrent. Score the visible cards without handling clicks or modifying the game's pool.
@@ -668,3 +979,6 @@ SlashCmdList.RIPCURRENT=function(arg)
 end
 end
 
+
+end
+if EchoLedgerOnReady then EchoLedgerOnReady(startCombat) else startCombat() end

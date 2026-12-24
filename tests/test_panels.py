@@ -10,7 +10,13 @@ local m,s=EchoLedgerMeter,EchoLedgerStats
 local e=EchoLedgerOptions
 local function click(b)b.scripts.OnClick(b) end
 local function tab(name)click(e.nav[name])end
-local function press(n)click(e.rows[n].value) end
+local function press(n)
+ local row=e.rows[n];click(row.value)
+ if e.picker:IsShown() then
+  local index=row.option.index%#row.option.choices+1
+  e.picker:scroll(index-1-e.picker.offset);click(e.picker.options[index])
+ end
+end
 local moves=0
 DragonUI.EditorMode={
  IsActive=function(self)return self.active end,
@@ -392,9 +398,9 @@ do
   driver.scripts.OnUpdate(driver,.04)
  end
  press(2);assert(EchoLedger_player.lookLayer.hidden)
- press(2);press(2);click(e.next);press(1)
+ press(2);press(2);press(11)
  assert(EchoLedger_target.lookLayer.spec.preset==3)
- press(2)
+ press(12)
  assert(EchoLedgerMeter.lookLayer.spec.preset==3 and EchoLedger_bar2.lookLayer.spec.preset==3)
  driver.scripts.OnUpdate(driver,.15)
  click(e.undo);assert(EchoLedgerMeter.lookLayer.hidden)
@@ -404,8 +410,8 @@ tab("Buffs");press(7);assert(arrow.parent==UIParent)
 press(7);assert(arrow.parent.hidden)
 tab("Quests");press(4);assert(EchoLedger_quests.w==284)
 press(8);assert(EchoLedger_quests.lines[1].size==14)
-click(e.next);press(2);assert(EchoLedger_quests.pages==1)
-click(e.prev);press(1);assert(EchoLedger_quests.hidden)
+press(12);assert(EchoLedger_quests.pages==1)
+press(1);assert(EchoLedger_quests.hidden)
 press(1);assert(not EchoLedger_quests.hidden)
 tab("Clean panels");press(1);press(1);press(1)
 click(e.cancel);assert(EchoLedger_progress.hidden and PlayerFrame.parent==UIParent)
@@ -551,9 +557,9 @@ combat=true;EchoLedgerAction_bar2_1.scripts.OnDragStart(EchoLedgerAction_bar2_1)
 assert(moved==73);combat=false
 local function trackPoint(b)function b:SetPoint(_,x,y)self.px=x;self.py=y end end
 trackPoint(EchoLedgerAction_bar1_1);trackPoint(EchoLedger_bar1.slots[1])
-cmd("ui");tab("Action bars");click(e.next);press(5);click(e.next);click(e.next)
-assert(e.rows[2].name.caption:find("Extra shortcut"))
-press(2);click(e.apply)
+cmd("ui");click(e.autoAlign);tab("Action bars");press(15);e.list:findLabel("Extra shortcut")
+assert(e.rows[32].name.caption:find("Extra shortcut"))
+press(32);click(e.apply)
 assert(assignedKeys["SHIFT-3"][2]=="EchoLedgerAction_bar1_1")
 assert(EchoLedgerAction_bar1_1.px==EchoLedger_bar1.slots[1].px and EchoLedgerAction_bar1_1.px>3)
 local main,other=EchoLedger_bar1,EchoLedger_bar2
@@ -722,7 +728,7 @@ do
  assert(pager and not pager.hidden)
  click(pager.next);assert(grid.items[1].hidden)
  click(pager.prev);assert(not grid.items[1].hidden)
- click(e.next);press(1);press(4);press(5);press(8)
+ press(11);press(14);press(15);press(18)
  tab("Bags & menu");assert(EchoLedgerMenuTile1.icon.hidden and EchoLedgerMenuTile12.count.hidden)
  press(1);assert(not EchoLedgerMenuTile1.title.hidden and not EchoLedgerMenuTile1.icon.hidden)
  press(1);assert(EchoLedgerMenuTile1.title.hidden)
@@ -932,6 +938,7 @@ do
  fitted()
  click(e.rows[2].inc);fitted()
  m.cover.scripts.OnMouseWheel(nil,1);fitted()
+ if e.autoAlign.caption:find("Off") then click(e.autoAlign) end
  local oldWidth=f.cfg.width
  function f:StartMoving()end
  f.scripts.OnDragStart();f.scripts.OnDragStop()
@@ -951,7 +958,7 @@ do
  run.currentSoulPoints=12345678;run.currentSoulShards=999999
  click(e.rows[6].inc);click(e.rows[6].inc)
  assert(ash.value.caption=="12.35m" and shards.value.caption=="1m",ash.value.caption.."/"..shards.value.caption)
- click(e.next);click(e.rows[2].inc)
+ click(e.rows[12].inc)
  assert(not f.title.hidden and not f.tier.hidden and ash.h>27 and f.h>compactHeight and ash.value.w>32 and shards.value.w>30)
  run.currentSoulPoints=13500;run.currentSoulShards=17
  click(e.preview);assert(f.previewBadge and not f.previewBadge.hidden and f.title.caption=="Torment IV")

@@ -6,7 +6,7 @@ local function click(b)b.scripts.OnClick(b,"LeftButton") end
 local e=EchoLedgerOptions
 cmd("clean");cmd("dock")
 assert(e.rows[1].name.caption=="Auto dock")
-click(e.rows[1].value);click(e.apply)
+if e.rows[1].option.on then click(e.rows[1].value) end;click(e.apply)
 assert(not EchoLedgerFights.meter.hud.linkEdges)
 cmd("dock");click(e.rows[1].value);click(e.apply)
 cmd("unlock")

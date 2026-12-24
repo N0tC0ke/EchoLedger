@@ -13,6 +13,8 @@ local function widget()
   self.caption=t
  end
  function w:SetFont(path,size)self.font=path;self.size=size;return true end
+ function w:SetScrollChild(child) self.scrollChild=child end
+ function w:SetVerticalScroll(y) self.scrollY=y end
  function w:SetSize(x,y)self.w=x;self.h=y end
  function w:SetHeight(y)self.h=y end
  function w:SetWidth(x)self.w=x end
@@ -69,7 +71,12 @@ assert(m.scale==.5 and m.size.label.caption:find("50%%"))
 click(m.up);assert(m.scale==.55);click(m.size);assert(m.scale==1)
 assert(s.page.label.caption:find("Offense") and m.tabs[1].hint:find("Overall"))
 m:SetWidth(320);d.scripts.OnUpdate(d,1)
-for _,tab in ipairs(m.tabs) do assert(tab.label.w>=56 and tab.label.caption:find(tab.tip)) end
+local tabsWidth=0
+for _,tab in ipairs(m.tabs) do
+ assert(tab.label.w>=#tab.tip*7 and tab.label.caption:find(tab.tip))
+ tabsWidth=math.max(tabsWidth,tab.tabX+tab.label.w)
+end
+assert(#m.tabs==7 and m.wrapTabs and tabsWidth<=m.w-7)
 assert(m.tabs[1].tip=="Damage" and m.tabs[1].label.caption:find("Damage") and m.tabs[1].label.font:find("consolab.ttf") and not m.tabs[1].line.hidden)
 assert(m.tabs[2].line.hidden and not m.scope and not m.reset and not m.padlock)
 assert(s.page.tip=="Offense" and s.toggle.tip=="Minimize")
@@ -91,8 +98,10 @@ send("SPELL_DAMAGE","me",nil,0,"target",nil,0,200404,"Fire Brand",4,10)
 now=152;tick(.2);d.scripts.OnUpdate(d,.2)
 assert(m.summary.caption:find("255 DPS"),m.summary.caption)
 assert(m.rows[1].data.n==500 and m.rows[2].data.n==10)
+assert(m.rows[2].data.kind=="Echo" and m.rows[2].elementMask==4 and m.rows[2].data.schools[4]==10)
 assert(m.rows[1].amount.caption=="500" and m.rows[1].rate.caption=="250" and m.rows[1].value.caption:find("98.0%%"))
 click(m.tabs[2]);assert(m.rows[1].data.n==70)
+assert(m.rows[1].elementCount==0 and m.rows[2].elements[1].hidden)
 assert(m.summary.caption:find("70 healed  20 OH",1,true))
 send("SPELL_PERIODIC_HEAL","me",nil,0,"me",nil,0,12,"Surplus",4,50,50)
 d.scripts.OnUpdate(d,.2)
@@ -118,7 +127,7 @@ SlashCmdList.ECHOLEDGERPANEL("home");assert(not s.hidden and m.scale==1)
 oldArchive=EchoLedgerFights
 EchoLedgerFights=nil
 function UnitClass()return "Rogue","ROGUE" end
-function UnitName()return "TestRogue" end
+function UnitName()return "Voododge" end
 function UnitPowerType()return 3 end
 function UnitPower()return 72 end
 function GetComboPoints(unit,target)assert(unit=="player" and target=="target");return 4 end
@@ -131,7 +140,7 @@ vm.execute("""
 local d=frames[#frames]
 d.scripts.OnEvent()
 local m,s=EchoLedgerMeter,EchoLedgerStats
-assert(m.summary.caption:find("0 total") and s.title.caption:find("TestRogue"))
+assert(m.summary.caption:find("0 total") and s.title.caption:find("Voododge"))
 assert(s.tiles[2][1].caption:find("Energy") and s.tiles[2][2].caption=="72 / 555")
 assert(s.tiles[5][2].caption=="4" and s.tiles[7][2].caption=="21.0%")
 now=200;event("PLAYER_REGEN_DISABLED")
@@ -157,9 +166,9 @@ assert(#EchoLedgerFights==1 and oldArchive.meter.total.rows[1]["SLightning Bolt"
 for i=1,32 do total.rows[1]["S"..i]={n=i,name="Spell "..i,hits=1,extra=0,kind="Skill"} end
 local function click(b)b.scripts.OnClick(b) end
 click(m.tabs[1])
-assert(m.step==15 and not m.rows[12].hidden and m.rows[13].hidden)
+assert(m.step==15 and not m.rows[10].hidden and m.rows[11].hidden)
 click(m.density)
-assert(m.step==23 and not m.rows[7].hidden and m.rows[8].hidden)
+assert(m.step==23 and not m.rows[6].hidden and m.rows[7].hidden)
 click(m.density)
 m:SetHeight(530);d.scripts.OnUpdate(d,1)
 assert(not m.rows[29].hidden)

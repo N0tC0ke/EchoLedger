@@ -5,7 +5,13 @@ local cmd=SlashCmdList.ECHOLEDGERPANEL
 local e=EchoLedgerOptions
 local function click(b)b.scripts.OnClick(b) end
 local function tab(name)click(e.nav[name])end
-local function press(n)click(e.rows[n].value) end
+local function press(n)
+ local row=e.rows[n];click(row.value)
+ if e.picker:IsShown() then
+  local index=row.option.index%#row.option.choices+1
+  e.picker:scroll(index-1-e.picker.offset);click(e.picker.options[index])
+ end
+end
 local events,driver
 for _,f in ipairs(frames) do
  if f.scripts.OnEvent and f.scripts.OnUpdate then driver=f
@@ -23,7 +29,7 @@ function UnitIsUnit(a,b)return a=="raid2" end
 cmd("clean")
 local party,raid,group=EchoLedger_party,EchoLedger_raid,EchoLedger_group
 assert(party.hidden and raid.hidden and group.hidden)
-click(EchoLedgerMenuTile13.hit);assert(not group.hidden and not group.hint.hidden)
+click(EchoLedgerMenuTile13.hit);assert(not group.hidden and not group.hint.hidden and group.leave.hidden)
 cmd("group");assert(group.hidden)
 cmd("");assert(not e.home.hidden)
 click(e.home.cards[2]);tab("Party & raid")
@@ -47,6 +53,16 @@ press(2);press(4);assert(bag.scale>old and not bag.icon.hidden and EchoLedgerMen
 click(e.looks);press(2);assert(bag.lookLayer and not bag.lookLayer.hidden)
 click(e.cancel);assert(bag.scale==old)
 p=2;step()
+local leaves=0
+function LeaveParty()leaves=leaves+1 end
+cmd("party");assert(group.leave:IsShown())
+click(group.leave);assert(leaves==1 and group.hidden)
+cmd("party");p=0;click(group.leave);assert(leaves==1)
+cmd("party");p=2;step()
+assert(party.leave:IsShown() and group.hidden)
+click(party.leave);assert(leaves==2 and group.hidden)
+r=3;click(party.leave);assert(leaves==2);r=0
+cmd("ui");click(party.leave);assert(leaves==2);click(e.cancel)
 assert(not party.hidden and party.cells[4].hidden and not party.cells[3].hidden)
 assert(party.cells[2].hit.unit=="party1" and party.cells[2].hit.type1=="target")
 do
@@ -69,7 +85,8 @@ assert(raid.cells[3].value.caption=="Offline" and raid.cells[4].value.caption=="
 assert(not raid.cells[2].mark.hidden and raid.cells[1].mark.hidden)
 InCombatLockdown=prevCombat
 cmd("raid");assert(group.pages.caption=="1 / 3");click(group.controls[12]);assert(group.pages.caption=="2 / 3")
-cmd("group");p=0;r=0;step()
+click(group.leave);assert(leaves==3 and group.hidden)
+LeaveParty=nil;p=0;r=0;step()
 assert(raid.hidden)
 function GetContainerNumSlots(b)return b==0 and 3 or 0 end
 function GetContainerItemInfo(b,i)return "icon",1,false,1,nil,nil,i==1 and "item:99" or "item:88" end
@@ -82,7 +99,7 @@ do
  local m=EchoLedgerMeter
  click(bag.help)
  local g=bag.guide
- assert(g.page==1 and not g.hidden and g.rows[2][2].caption:find("whole item type"))
+ assert(g.page==1 and not g.hidden and g.rows[2][2].caption:find("Remove this item"))
  click(g.tabs[2]);assert(g.page==2 and g.rows[2][2].caption:find("newest"))
  assert(not m.help and not e.help);click(g.tabs[3]);assert(g.page==3)
  click(g.tabs[4]);assert(g.page==4 and g.rows[1][1].caption:find("/ledger"))
@@ -112,14 +129,19 @@ do
  local h=EchoLedger_player.scaleHandle
  local original=EchoLedger_player.scale
  click(h);assert(slider.owner==h)
+ click(slider.editValue);slider.entry:SetText("103");slider.entry.scripts.OnEnterPressed(slider.entry)
+ assert(EchoLedger_player.scale==1.03)
+ click(slider.plus);assert(EchoLedger_player.scale==1.04)
+ click(e.undo);click(e.undo);assert(EchoLedger_player.scale==original)
+ if slider.hidden then click(h) end
  local t=slider.track
  function t:GetLeft()return 200 end
  function t:GetEffectiveScale()return 1 end
- local x=230
+ local x=200+t.w*.2
  function GetCursorPosition()return x,0 end
  t.scripts.OnMouseDown(t,"LeftButton")
  assert(EchoLedger_player.scale==.72)
- x=305;slider.scripts.OnUpdate(slider,.1)
+ x=200+t.w*.7;slider.scripts.OnUpdate(slider,.1)
  t.scripts.OnMouseUp(t,"LeftButton")
  assert(EchoLedger_player.scale==1.27)
  click(e.undo);assert(EchoLedger_player.scale==original)
@@ -135,7 +157,8 @@ do
  cmd("ui");click(tile.scaleHandle);click(slider.plus);click(e.apply)
  assert(tile.hit.scale==tile.scale and tile.scale>old and tile.scaleHandle.hidden)
 end
-click(bag.tabs[1]);assert(slots[1].hidden and not slots[2].hidden and bag.tabs[1].label.caption:find("Main"))
+click(bag.tabs[1]);assert(not slots[1].hidden and not slots[2].hidden and bag.tabs[1].label.caption:find("Main"))
+click(bag.tabs[8]);click(slots[1].guard);click(bag.tabs[8])
 click(bag.tabs[7]);assert(not slots[1].hidden and slots[2].hidden)
 click(bag.tabs[8]);click(slots[2].guard);assert(slots[2].favorite and slots[3].favorite)
 click(bag.tabs[8]);event("MERCHANT_SHOW")
@@ -152,13 +175,13 @@ do
  end
  local function pin(i,mouse)slots[i].guard.scripts.OnClick(slots[i].guard,mouse)end
  click(bag.tabs[8]);pin(2,"RightButton")
- assert(EchoLedgerFights.meter.favoriteTypes["Consumable/Potion"]==true)
+ assert(slots[2].favorite and slots[3].favorite)
  ids={nil,nil,nil};event("BAG_UPDATE")
  ids={101,99,88};event("BAG_UPDATE")
- assert(slots[1].favorite and not slots[2].favorite and slots[3].favorite)
- pin(1,"LeftButton");assert(not slots[1].favorite)
- function IsShiftKeyDown()return true end
+ assert(not slots[1].favorite and not slots[2].favorite and slots[3].favorite)
  pin(1,"LeftButton");assert(slots[1].favorite)
+ function IsShiftKeyDown()return true end
+ pin(1,"LeftButton");assert(not slots[1].favorite)
  pin(1,"RightButton");assert(not slots[1].favorite and slots[3].favorite)
  function IsShiftKeyDown()return false end
  ids={99,88,88};event("BAG_UPDATE")
@@ -179,7 +202,7 @@ for _,name in ipairs({"BuffButton1","BuffButton2","DebuffButton1","DebuffButton2
 end
 event("UNIT_AURA")
 assert(BuffButton2.pt[4]>BuffButton1.pt[4] and DebuffButton2.pt[4]>DebuffButton1.pt[4])
-cmd("ui");tab("Buffs");click(e.next);press(2)
+cmd("ui");tab("Buffs");press(12)
 assert(BuffButton2.pt[4]>BuffButton1.pt[4] and DebuffButton2.pt[4]<DebuffButton1.pt[4])
 click(e.cancel)
 local owned={vendor=true}
@@ -205,8 +228,17 @@ do
  function DragonUI.SortPlayerBags()sorts=sorts+1 end
  if bag:IsShown() then cmd("bags") end
  cmd("bags");assert(sorts==1)
- click(bag.settings);assert(e.heading.caption:find("Inventory"))
- click(e.cancel)
+ click(bag.settings)
+ local panel=EchoLedgerBagSettings
+ assert(panel:IsShown() and e.hidden and bag:IsShown())
+ local inv=EchoLedgerFights.meter.hud.inventory
+ local size=inv.size
+ click(panel.rows.size);assert(inv.size==size+1)
+ panel.rows.size.scripts.OnClick(panel.rows.size,"RightButton");assert(inv.size==size)
+ local scale=inv.scale
+ click(panel.rows.scale);assert(inv.scale==scale+5)
+ panel.rows.scale.scripts.OnClick(panel.rows.scale,"RightButton");assert(inv.scale==scale)
+ click(bag.settings);assert(panel.hidden and sorts==1)
  bag.organize.scripts.OnClick(bag.organize,"RightButton")
  cmd("bags");cmd("bags");assert(sorts==1)
  click(bag.organize);assert(sorts==2)
@@ -230,7 +262,8 @@ do
  assert(state.rank[88]==seq+1 and state.rank[88]>state.rank[99])
  assert(slots[3].bx<slots[1].bx or slots[3].by>slots[1].by)
  cmd("bags");content[1][2]=2;event("BAG_UPDATE");assert(state.rank[99]>state.rank[88])
- click(EchoLedgerMeter.settings);assert(e.heading.caption:find("Meter"));click(e.cancel)
+ click(EchoLedgerMeter.settings);assert(EchoLedgerMeterSettings:IsShown() and e.hidden)
+ click(EchoLedgerMeter.settings);assert(EchoLedgerMeterSettings.hidden)
 end
 do
  local playerLevel=UnitLevel
@@ -241,7 +274,10 @@ do
  function UnitResistance(u,i)return 0,i==2 and -10 or 0 end
  now=now+1;step()
  local plate=EchoLedger_plates
- assert(not plate.hidden and plate.info.caption:find("Lv 21") and plate.info.caption:find("+4",1,true))
+ local target=EchoLedger_target
+ assert(not plate.hidden and plate.info.hidden)
+ assert(target.badge.caption:find("Lv 21") and target.badge.caption:find("+4",1,true))
+ assert(not target.name.caption:find("Lv 21"))
  assert(not plate.benefits[1].hidden and not plate.slots[1].hidden)
  assert(plate.weak.caption:find("Weak: Fire"))
  function UnitResistance()return 0,0 end
@@ -313,14 +349,21 @@ end
 do
  local stamp=0
  function debugprofilestop()stamp=stamp+6;return stamp end
- function UpdateAddOnMemoryUsage()end
+ local scans,priorCombat=0,UnitAffectingCombat
+ function UnitAffectingCombat()return true end
+ function UpdateAddOnMemoryUsage()scans=scans+1 end
  function GetAddOnMemoryUsage(n)assert(n=="EchoLedger");return 321 end
  events.scripts.OnEvent(nil,"PLAYER_REGEN_DISABLED")
  driver.scripts.OnUpdate(driver,.016)
  driver.scripts.OnUpdate(driver,.07)
  cmd("perf")
  local s=EchoLedgerArchive().perfSample
- assert(s.initialKB==321 and s.finalKB==321 and s.slow==1 and s.overlap==1 and s.longest==6)
+ assert(scans==0 and not s.initialKB and not s.finalKB and s.slow==1 and s.overlap==1 and s.longest==6)
+ function UnitAffectingCombat()return false end
+ cmd("perf");driver.scripts.OnUpdate(driver,.016);driver.scripts.OnUpdate(driver,.07);cmd("perf")
+ s=EchoLedgerArchive().perfSample
+ assert(scans==2 and s.initialKB==321 and s.finalKB==321)
+ UnitAffectingCombat=priorCombat
  cmd("perf last")
  debugprofilestop=nil
 end

@@ -47,9 +47,13 @@ for cls, first in dict(HUNTER=3044, WARLOCK=172, DRUID=774, DEATHKNIGHT=49576,
     local e=EchoLedgerOptions
     assert(e.heading.caption:find("Class tools") and e.nav.Pet)
     assert((e.nav.Totems~=nil)==(CLASS=="SHAMAN"))
-    if CLASS=="SHAMAN" then click(e.rows[1].value) end
-    click(e.nav["Pet actions"]);click(e.rows[1].value)
-    click(e.nav.Forms);click(e.rows[1].value)
+    local function changeMode()
+        local v=e.rows[1].option
+        click(e.rows[1].value);click(e.picker.options[v.index%#v.choices+1])
+    end
+    if CLASS=="SHAMAN" then changeMode() end
+    click(e.nav["Pet actions"]);changeMode()
+    click(e.nav.Forms);changeMode()
     click(e.apply)
     local f=EchoLedger_classHUD
     assert(not f.hidden and f.title.caption,CLASS)
@@ -88,5 +92,38 @@ for cls, first in dict(HUNTER=3044, WARLOCK=172, DRUID=774, DEATHKNIGHT=49576,
     EchoLedgerFights.meter.page=9
     now=now+.6;driver.scripts.OnUpdate(driver,.6)
     cmd("restore");assert(f.hidden and p.hidden)
+    local oldBuff=UnitBuff
+    local ids={WARRIOR=46916,PALADIN=31884,HUNTER=13165,ROGUE=1784,PRIEST=17,
+        DEATHKNIGHT=59052,SHAMAN=53817,MAGE=48108,WARLOCK=17941,DRUID=16870}
+    function UnitBuff(u,i)
+        if u~="player" then return end
+        if i==1 then return "Other",nil,"misc",1,nil,0,0 end
+        if i==2 then return "Proc",nil,"art",4,nil,14,now+9,"player",nil,nil,ids[CLASS] end
+        if i==3 then return "Spell"..firstSpell,nil,"rank",1,nil,0,0 end
+    end
+    cmd("");click(e.home.links["Class UI"])
+    local original=hud.watch[1]
+    click(e.rows[1].value)
+    for name,id in pairs(ids) do
+        local prefix="EchoLedgerClass_"..name.."_"
+        local row=_G[prefix.."buffs"]
+        assert(row and row.demo and not row.hidden and row.ids[1]==id)
+        assert(row.scaleHandle and row.grip and row.title.caption:find("PREVIEW"))
+        assert(not row.cells[1].hit and not row.cells[1].scripts.OnClick)
+        assert(_G[prefix.."power"].demo and _G[prefix.."skills"].demo)
+    end
+    assert(EchoLedgerClass_ROGUE_resource.count==5 and EchoLedgerClass_DRUID_resource.count==5)
+    assert(EchoLedgerClass_DEATHKNIGHT_resource.cells[2].value.caption=="7")
+    assert(EchoLedgerClass_SHAMAN_skills.ids[8]==36936)
+    assert(EchoLedgerClass_MAGE_resource.ids[1]==122)
+    click(e.rows[2].pick);e.picker:scroll(2);click(e.picker.options[11])
+    assert(EchoLedgerClass_ROGUE_resource.hidden and not EchoLedgerClass_DRUID_resource.hidden)
+    click(e.main);assert(EchoLedgerClass_DRUID_resource.hidden and hud.watch[1]==original)
+    click(e.home.links["HUD tools"]);click(e.rows[3].value);click(e.apply)
+    assert(f.auraCount==2 and f.auraCells[1].stack.caption=="4",CLASS)
+    assert(f.auraCells[1].clock.caption=="9" and f.auraCells[2].art=="rank",CLASS)
+    assert(f.auraCells[2].clock.caption=="" and f.auraCells[3].hidden)
+    UnitBuff=oldBuff
+    cmd("restore")
     """)
     print(cls, "passed")

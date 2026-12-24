@@ -36,7 +36,7 @@ def main():
     files = sources()
     tests = sorted((ROOT / "tests").glob("test_*.py"))
     if not options.client:
-        tests = [t for t in tests if t.name not in {"test_quest_guard.py", "test_client_journal.py"}]
+        tests = [t for t in tests if t.name != "test_quest_guard.py" and not t.name.startswith("test_client_")]
     if not tests:
         raise SystemExit("No tests discovered")
     failures = []

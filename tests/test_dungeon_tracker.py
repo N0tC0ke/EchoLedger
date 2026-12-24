@@ -45,6 +45,7 @@ hit.scripts.OnEnter(hit)
 local tip=f.dropPreview
 assert(tip:IsShown() and #tip.items==5 and tip.title.caption:find("Viscous Fallout"))
 assert(tip.rows[1].label.caption:find("Hydrocane") and tip.rows[1].chance.caption:find("33.33%",1,true))
+assert(not tip.rows[4].stripe.hidden and tip.rows[6].stripe.hidden)
 hit.scripts.OnLeave(hit);assert(tip.hidden and not tip.owner)
 local original,zone=hit.boss,hit.instance
 ProjectEbonhold.RaidFinder={GetRelease=function()return 3 end}
@@ -53,7 +54,7 @@ ProjectEbonhold.JournalData={dungeons={{name=zone,bosses={{name=original,loot={
 }}}}},items={{"Hydrocane",3},{"Bonus",2}}}
 hit.torment=2;hit.scripts.OnEnter(hit)
 assert(tip.source=="Journal  T2" and #tip.items==2 and tip.items[1].chance=="30%" and tip.items[2].chance=="x2-6")
-hit.torment=nil;hit.scripts.OnEnter(hit);assert(#tip.items==1 and tip.items[1].name=="Bonus")
+hit.torment=nil;hit.scripts.OnEnter(hit);assert(#tip.items==1 and tip.items[1].name=="Bonus" and tip.rows[2].stripe.hidden)
 local events
 for _,obj in ipairs(frames) do
  if obj.scripts.OnEvent and not obj.scripts.OnUpdate then events=obj end
@@ -126,7 +127,7 @@ for _,b in ipairs({f.shards,f.orbs}) do
  b.scripts.OnLeave(b);assert(f.rewardTip.hidden)
 end
 assert(q.hidden and f.linked and anchor[2]==q and anchor[1]=="TOPRIGHT" and f.w==q.cfg.width)
-assert(EchoLedger_plates.info.caption:find("Boss"),EchoLedger_plates.info.caption)
+assert(EchoLedger_target.badge.caption:find("Boss"),EchoLedger_target.badge.caption)
 assert(f:IsShown() and f.previewBadge.hidden and tracker.parent.hidden and other.parent==UIParent)
 assert(f.count.caption:find("0/2") and f.shards.label.caption:find("8") and f.orbs.label.caption:find("3"))
 v.bosses[1].dead=true;receive(v)
@@ -147,6 +148,28 @@ GameTooltip={IsOwned=function()return false end,SetOwner=function()end,Show=func
 f.cache.scripts.OnEnter(f.cache);assert(link=="item:123")
 GameTooltip=old;GetItemInfo=prev
 assert(f.h==80 and not f.cache.hidden and f.cache.label.caption:find("i45"))
+local exits=0
+function IsInLFGDungeon()return true end
+function LFGTeleport(out)assert(out);exits=exits+1 end
+function LeaveParty()error("must keep the group")end
+tick()
+assert(f.leaveDungeon:IsShown() and f.h==106 and f.cache:IsShown())
+click(f.leaveDungeon);assert(exits==1)
+local combat=InCombatLockdown
+function InCombatLockdown()return true end
+click(f.leaveDungeon);assert(exits==1)
+InCombatLockdown=combat
+function MiniMapLFGFrame_TeleportOut()exits=exits+1 end
+cmd("dungeons")
+local browser=EchoLedgerDungeons
+assert(browser.leaveDungeon:IsShown() and browser.solo.hidden and browser.partyMode.hidden)
+click(browser.leaveDungeon);assert(exits==2)
+function IsInLFGDungeon()return false end
+click(browser.leaveDungeon);assert(exits==2)
+browser.scripts.OnUpdate(browser,1);tick()
+assert(browser.leaveDungeon.hidden and browser.solo:IsShown() and browser.partyMode:IsShown())
+assert(f.leaveDungeon.hidden and f.h==80)
+cmd("dungeons")
 click(f.mini)
 v.alreadyPaid=true;v.bosses[1].looted=true;receive(v)
 assert(f.orbs.hidden and f.shards.hidden and f.loot.caption:find("claimed") and f.rows[1].state.caption:find("Looted"))
@@ -156,11 +179,11 @@ hit.scripts.OnEnter(hit);assert(tip:IsShown())
 receive({hidden=true});assert(tip.hidden and f.hidden and tracker.parent==UIParent and not q.hidden and not q.runSlot)
 for rank,label in pairs({elite="Elite",rare="Rare",rareelite="Rare elite",worldboss="Boss"}) do
  function UnitClassification()return rank end
- tick();assert(EchoLedger_plates.info.caption:find(label),EchoLedger_plates.info.caption)
+ tick();assert(EchoLedger_target.badge.caption:find(label),EchoLedger_target.badge.caption)
 end
 function UnitLevel()return -1 end
 function UnitClassification()return "normal" end
-tick();assert(not EchoLedger_plates.info.caption:find("Boss"))
+tick();assert(not EchoLedger_target.badge.caption:find("Boss"))
 assert(requests==1)
 local function zoning()events.scripts.OnEvent(nil,"PLAYER_ENTERING_WORLD");tick() end
 local action=EbonAPI.Actions.RequestInstanceTracker

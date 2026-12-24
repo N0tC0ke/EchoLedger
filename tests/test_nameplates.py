@@ -13,7 +13,13 @@ end
 local function click(b)b.scripts.OnClick(b) end
 local cmd=SlashCmdList.ECHOLEDGERPANEL
 local e=EchoLedgerOptions
-local function press(i)click(e.rows[i].value) end
+local function press(i)
+ local row=e.rows[i];click(row.value)
+ if e.picker:IsShown() then
+  local index=row.option.index%#row.option.choices+1
+  e.picker:scroll(index-1-e.picker.offset);click(e.picker.options[index])
+ end
+end
 cmd("clean");cmd("plates")
 local box=e.plateDemo
 assert(box and not box.hidden and box.caption.caption:find("PREVIEW"))
@@ -47,10 +53,10 @@ for i=1,4 do
  if sample.scripts.OnUpdate then sample.scripts.OnUpdate(sample,.04) end
  press(1)
 end
-click(e.next);press(1);click(e.next);press(1);click(e.next);press(1)
-press(6);assert(box.caption.caption:find("Nearby") and sample.edge.hidden)
-press(5);assert(sample.full)
-press(5);assert(not sample.full and sample.value.hidden)
+press(11);press(21);press(31)
+press(36);assert(box.caption.caption:find("Nearby") and sample.edge.hidden)
+press(35);assert(sample.full)
+press(35);assert(not sample.full and sample.value.hidden)
 click(e.cancel)
 do
  local invites={}

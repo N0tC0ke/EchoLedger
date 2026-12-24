@@ -78,5 +78,11 @@ assert(#log.lagReports==2 and log.lagReports[2].regular==70 and log.lagReports[1
 assert(log.lagReports[2].limit==180 and log.lagReports[2].background==30)
 for i=1,15 do SlashCmdList.ECHOLEDGERPANEL("lag") end
 assert(#log.lagReports==12)
+events.scripts.OnEvent(nil,"ACTIONBAR_UPDATE_COOLDOWN")
+events.scripts.OnEvent(nil,"ACTIONBAR_UPDATE_COOLDOWN")
+driver.scripts.OnUpdate(driver,.06)
+local batch=trace.buckets[trace.index]
+assert(batch.eventCount==2 and batch.eventPeak==14 and batch.slowEventName=="ACTIONBAR_UPDATE_COOLDOWN")
+assert(EchoLedgerEventCost.count==0 and not EchoLedgerEventCost.name)
 print("Rolling stall diagnostics passed")
 """)

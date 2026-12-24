@@ -19,7 +19,7 @@ vm.execute("""
 local driver=frames[#frames]
 driver.scripts.OnEvent()
 local log=EchoLedgerFights
-assert(log.profile and log.meter.page==9 and log.meter.mode==5 and log.meter.total.fights==0)
+assert(log.profile and log.meter.page==9 and log.meter.mode==7 and log.meter.total.fights==0)
 event("PLAYER_ENTERING_WORLD");tick(.02)
 assert(select(5,EchoLedgerHUDValues())==2)
 event("PLAYER_REGEN_DISABLED")

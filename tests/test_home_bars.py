@@ -5,12 +5,8 @@ local cmd=SlashCmdList.ECHOLEDGERPANEL
 local e=EchoLedgerOptions
 local function click(b)b.scripts.OnClick(b,"LeftButton") end
 local function find(label)
- for page=1,10 do
-  for _,row in ipairs(e.rows) do
-   if not row.hidden and row.name.caption==label then return row.value end
-  end
-  if e.next.hidden then break end
-  click(e.next)
+ for _,row in ipairs(e.rows) do
+  if not row.hidden and row.name.caption==label then return row.value end
  end
  error("Missing option "..label)
 end
@@ -31,11 +27,11 @@ click(find("Health height"));assert(p.hp.h==19)
 click(find("Power height"));assert(p.mp.h==17)
 click(find("Bar spacing"));assert(p.baseHeight==63)
 click(find("Power on top"))
-click(find("Health numbers"));assert(not p.values[1].caption:find("/"))
+click(find("Health numbers"));click(e.picker.options[e.picker.current.index%#e.picker.current.choices+1]);assert(not p.values[1].caption:find("/"))
 click(find("Power name"));assert(p.values[2].caption:find("Mana") or p.values[2].caption:find("Energy"))
 click(e.nav.Nameplates)
 local plate=e.plateDemo.sample
-click(find("Resource strip"))
+click(find("Resource strip"));click(e.picker.options[e.picker.current.index%#e.picker.current.choices+1])
 assert(plate.resource.active and plate.resource.value.caption:find("780"))
 click(find("Resource height"));assert(plate.resource.h==13)
 click(e.undo);assert(plate.resource.h==12)
@@ -83,10 +79,10 @@ box.chatType="WHISPER";box.tellTarget="Kora";step();assert(chat.route.caption:fi
 box.chatType="CHANNEL";box.channelTarget=7;step();assert(chat.route.caption:find("7. World",1,true))
 box:Hide();ACTIVE_CHAT_EDIT_BOX=nil;step()
 assert(box.chatType=="SAY" and chat.route.caption:find("Local"))
-send("SPELL_HEAL","me",nil,0,"me","TestShaman",0,33,"Healing Wave",8,100,25,0,true)
+send("SPELL_HEAL","me",nil,0,"me","Player",0,33,"Healing Wave",8,100,25,0,true)
 local feed=EchoLedgerHealFeed
 assert(feed and feed.lines[1].caption:find("+75!",1,true))
-send("SPELL_HEAL","me",nil,0,"me","TestShaman",0,33,"Healing Wave",8,50,5,0,false)
+send("SPELL_HEAL","me",nil,0,"me","Player",0,33,"Healing Wave",8,50,5,0,false)
 assert(feed.lines[1].caption:find("+120!",1,true))
 now=now+3;feed.scripts.OnUpdate(feed,.1)
 assert(feed.hidden and not feed.scripts.OnUpdate)

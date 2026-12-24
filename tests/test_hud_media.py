@@ -30,8 +30,11 @@ for name in ("Prism", "Aurora"):
 vm.execute("""
 local m=EchoLedgerMeter
 local b=m.settings
-b.scripts.OnEnter(b);assert(b.glyph.tint[2]==1)
-b.scripts.OnLeave(b);assert(b.glyph.tint[2]==.82)
+local owner
+GameTooltip={SetOwner=function(_,target)owner=target end,IsOwned=function(_,target)return target==owner end,
+ SetText=function()end,AddLine=function()end,Show=function()end,Hide=function()owner=nil end}
+b.scripts.OnEnter(b);assert(b.glyph.tint[2]==1 and owner==b)
+b.scripts.OnLeave(b);assert(b.glyph.tint[2]==.82 and not owner)
 local db=EchoLedgerArchive().meter
 db.mode=1;db.overall=true;db.meter.mini=false
 db.total.rows[1]={test={n=50,name="Bolt",hits=1,extra=0}}

@@ -32,11 +32,29 @@ local log=EchoLedgerFights
 local count=#log
 local m=EchoLedgerMeter
 click(m.settings)
+local quick=EchoLedgerMeterSettings
+assert(quick:IsShown() and (not EchoLedgerOptions or EchoLedgerOptions.hidden))
+local c=log.meter.meter
+local before=c.icons
+click(quick.rows.icons);assert(c.icons~=before)
+click(quick.rows.icons);assert(c.icons==before)
+local w=c.width
+click(quick.rows.width);assert(m:GetWidth()==w+10)
+quick.rows.width.scripts.OnClick(quick.rows.width,"RightButton");assert(m:GetWidth()==w)
+click(m.settings);assert(quick.hidden)
+click(m.settings);open();assert(quick.hidden)
 local e=EchoLedgerOptions
 local function nav(name)click(e.nav[name])end
 local function inc(n)click(e.rows[n].inc) end
-local function press(n)click(e.rows[n].value) end
+local function press(n)
+ local row=e.rows[n];click(row.value)
+ if e.picker:IsShown() then
+  local index=row.option.index%#row.option.choices+1
+  e.picker:scroll(index-1-e.picker.offset);click(e.picker.options[index])
+ end
+end
 assert(not e.hidden and e.identity.caption:find('ROGUE'))
+nav("Meter")
 assert(e.home.hidden and e.heading.caption:find("Meter"))
 click(e.main);assert(not e.home.hidden and e.heading.caption:find("Modules"))
 click(e.home.cards[1]);assert(e.home.hidden and not e.nav.Colors.hidden)
@@ -53,8 +71,8 @@ nav("Player");inc(4);assert(EchoLedger_player.w==234)
 nav("Meter");press(6);assert(m.rows[1].icon.hidden)
 press(8);assert(m.rows[1].amount.hidden)
 nav("Stat order");press(2);assert(EchoLedgerStats.tiles[3][1].caption:find("Crit"))
-nav("Action bars");press(3);click(e.next);inc(7);assert(not EchoLedger_bar1.hidden and #buttons==0)
-click(e.prev);press(1);press(3);click(e.rows[1].dec)
+nav("Action bars");press(3);inc(17);assert(not EchoLedger_bar1.hidden and #buttons==0)
+press(1);press(3);click(e.rows[1].dec)
 nav("Watch list");press(1);e.entry:SetText("1234");e.entry.scripts.OnEnterPressed(e.entry)
 nav("Profiles");press(5)
 assert(not log.meter.layoutSlots)
@@ -63,7 +81,7 @@ assert(e.hidden and #buttons==0 and log.meter.meter.icons and not log.meter.layo
 assert(log.meter.hud.player.hidden and #log==count)
 open()
 nav("Profiles");press(3)
-nav("Action bars");press(3);click(e.next);inc(7)
+nav("Action bars");press(3);inc(17)
 nav("Style");inc(1)
 nav("Profiles");press(5);click(e.apply)
 assert(#buttons==12 and buttons[1].action==2 and buttons[12].action==13)
@@ -92,7 +110,7 @@ assert(log.meter.hud.bar1.hidden and #log==count and log.meter.total.rows[1]["SS
 rogueData=log
 EchoLedgerFights=oldArchive
 function UnitClass()return "Shaman","SHAMAN" end
-function UnitName()return "TestWarrior" end
+function UnitName()return "Cowfaker" end
 function UnitPowerType()return 0 end
 function UnitPower()return 111 end
 function UnitHealthMax()return 888 end
@@ -115,10 +133,16 @@ local function click(b)b.scripts.OnClick(b) end
 SlashCmdList.ECHOLEDGERPANEL("ui")
 local e=EchoLedgerOptions
 local function nav(name)click(e.nav[name])end
-local function press(i)click(e.rows[i].value) end
+local function press(i)
+ local row=e.rows[i];click(row.value)
+ if e.picker:IsShown() then
+  local index=row.option.index%#row.option.choices+1
+  e.picker:scroll(index-1-e.picker.offset);click(e.picker.options[index])
+ end
+end
 for _,name in ipairs({"Player","Target","Focus","Character","Stat order","Style","Action bars","Timers","Meter","Watch list","Debuffs","Profiles"}) do
  nav(name)
- if not e.next.hidden then click(e.next);click(e.prev) end
+ e.list:scrollTo(e.list.limit);e.list:scrollTo(0)
 end
 nav("Profiles");press(3)
 nav("Debuffs");press(9)
@@ -126,7 +150,8 @@ nav("Style");press(4)
 nav("Meter");press(9)
 click(e.apply)
 assert(EchoLedgerFights.meter.hud.plates.nearby and not EchoLedgerFights.meter.meter.rate)
-assert(EchoLedger_player.name.caption:find("+88",1,true))
+assert(EchoLedger_player.shieldText.caption:find("+88",1,true))
+assert(not EchoLedger_player.shieldText.hidden and EchoLedger_player.castSpan<EchoLedger_player.span)
 assert(not EchoLedger_player.incoming.hidden and EchoLedger_player.values[2].caption:find("111"))
 assert(not EchoLedger_alerts.hidden and EchoLedger_alerts.slots[1].time.caption:find("UP"))
 events.scripts.OnEvent(nil,"NAME_PLATE_UNIT_ADDED","nameplate1")

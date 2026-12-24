@@ -43,12 +43,8 @@ cmd("ui")
 local e=EchoLedgerOptions
 click(e.nav.Quests)
 local function set(label)
- for i=1,5 do
-  for _,row in ipairs(e.rows) do
-   if not row.hidden and row.name.caption==label then click(row.inc);return end
-  end
-  if e.next.hidden then break end
-  click(e.next)
+ for _,row in ipairs(e.rows) do
+  if not row.hidden and row.name.caption==label then click(row.inc);return end
  end
  error("missing "..label)
 end

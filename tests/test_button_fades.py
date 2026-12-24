@@ -35,8 +35,8 @@ GameTooltip={SetOwner=function(_,b) owner=b;opens=opens+1 end,SetText=function()
 local action=EchoLedgerAction_bar2_1
 function HasAction()return true end
 function GameTooltip:SetAction()end
-action.scripts.OnEnter(action);action.scripts.OnLeave(action)
-assert(opens==0 and hides==0)
+action.scripts.OnEnter(action);assert(owner==action);action.scripts.OnLeave(action)
+assert(opens==1 and hides==1)
 local f=EchoLedgerMenuTile5
 local writes=0
 function f.edge:SetAlpha(n)self.alpha=n;writes=writes+1 end
@@ -48,11 +48,10 @@ b.scripts.OnLeave(b);tick(.16)
 assert(f.edge.alpha==.37)
 local done=writes
 for i=1,20 do tick(.02) end
-assert(writes==done and opens==0 and hides==0)
+assert(writes==done and opens==1 and hides==1)
 shift=true
-for _,btn in ipairs({b,action}) do
- btn.scripts.OnEnter(btn);assert(owner==btn);btn.scripts.OnLeave(btn);assert(not owner)
-end
+b.scripts.OnEnter(b);assert(not owner);b.scripts.OnLeave(b)
+action.scripts.OnEnter(action);assert(owner==action);action.scripts.OnLeave(action)
 assert(opens==2 and hides==2)
 shift=false
 cmd("")
@@ -67,16 +66,16 @@ end
 local function modifier(value)
  shift=value;events.scripts.OnEvent(nil,"MODIFIER_STATE_CHANGED","LSHIFT")
 end
-for _,btn in ipairs({b,action,control,EchoLedgerMeter.settings}) do
- local n=opens
+for _,btn in ipairs({b,control}) do
  btn.scripts.OnEnter(btn);assert(not owner)
- modifier(true);assert(owner==btn)
- modifier(true);assert(opens==n+1)
- modifier(false);assert(not owner)
- modifier(true);assert(owner==btn)
- owner=UIParent;modifier(false);assert(owner==UIParent)
- btn.scripts.OnLeave(btn);owner=nil
- modifier(true);assert(not owner);modifier(false)
+ modifier(true);assert(not owner)
+ modifier(false);btn.scripts.OnLeave(btn)
+end
+for _,btn in ipairs({action,EchoLedgerMeter.settings}) do
+ local n=opens
+ btn.scripts.OnEnter(btn);assert(owner==btn)
+ modifier(true);modifier(false);assert(owner==btn and opens==n+1)
+ owner=UIParent;btn.scripts.OnLeave(btn);assert(owner==UIParent);owner=nil
 end
 """)
 print("Mixed-scale menu spacing, underline alignment, hit zones, transitions and idle writes passed")

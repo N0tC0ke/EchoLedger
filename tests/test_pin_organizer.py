@@ -14,6 +14,8 @@ function GetItemInfo(l)
 end
 function IsShiftKeyDown()return false end
 EchoLedgerFights.meter.hud.inventory.separate=false
+EchoLedgerFights.meter.hud.inventory.food=true
+EchoLedgerFights.meter.favoriteTypes={["Consumable/Food & Drink"]=true,["Weapon/Sword"]=true}
 cmd("pins")
 local bag=EchoLedgerInventory
 local slots=bag.itemFrame.items
@@ -23,12 +25,11 @@ click(p.groups[2]);assert(p.rows[3].hidden)
 click(p.rows[1].item)
 assert(slots[1].favorite and slots[2].favorite and slots[1].hidden)
 click(p.states[2]);assert(p.rows[2].hidden and p.rows[1].identity==111)
-click(p.rows[1].kind);assert(slots[3].favorite and not p.rows[2].hidden)
-click(p.rows[2].item);assert(not slots[3].favorite)
-click(p.states[4]);assert(p.rows[2].identity==112)
+assert(not slots[3].favorite and not slots[4].favorite)
+click(p.states[3]);assert(p.rows[1].identity==112)
 p.search:SetText("blade");p.search.scripts.OnTextChanged()
 assert(p.rows[1].identity==112 and p.rows[2].hidden)
-click(p.rows[1].auto);assert(not p.empty.hidden and slots[3].favorite)
+click(p.rows[1].item);assert(not p.empty.hidden and slots[3].favorite)
 p.search:SetText("");p.search.scripts.OnTextChanged()
 click(p.states[1]);click(p.rows[2].item);click(p.done)
 assert(p.hidden and p.cover.hidden and not bag.pinning)
@@ -42,4 +43,4 @@ click(p.rows[1].item)
 assert(not EchoLedgerFights.meter.favoriteItems[115])
 assert(EchoLedgerFights.meter.favoriteItems[111])
 """)
-print("Pin organizer, stacked gear, type rules, exclusions, stale slots and hidden favorites passed")
+print("Exact item favorites, legacy auto-pin suppression, stale slots and hidden favorites passed")
