@@ -41,7 +41,7 @@ function CreateFrame(k,n,...)
  return f
 end
 local function click(b)b.scripts.OnClick(b,"LeftButton") end
-local function menu(b)b.scripts.OnMouseUp(b,"RightButton");return bag.itemMenu end
+local function menu(b)b.scripts.OnMouseUp(b,"MiddleButton");return bag.itemMenu end
 cmd("bags")
 local s=bag.itemFrame.items
 assert(s[1].binding=="boe" and s[2].binding=="soul" and s[3].binding=="bop")
@@ -62,7 +62,14 @@ event("BAG_UPDATE",0)
 assert(s[1].guard.hidden and s[2].guard:IsShown())
 click(bag.settings);click(opts.protectBoe);assert(s[2].guard.hidden);click(bag.settings)
 event("MERCHANT_CLOSED")
-local p=menu(s[6])
+-- A normal right-click must reach the native template without a menu.
+local slot=s[6]
+assert(slot.context)
+assert(slot.registeredClicks[1]=="LeftButtonUp" and slot.registeredClicks[2]=="RightButtonUp")
+assert(slot.scripts.OnClick==slot.nativeClick) -- the native XML owns the actual click
+slot.scripts.OnMouseUp(slot,"RightButton")
+assert(not bag.itemMenu or not bag.itemMenu:IsShown())
+local p=menu(slot)
 assert(p:IsShown() and p.note.caption:find("x4"))
 click(p.favorite)
 assert(s[6].favorite and s[7].favorite and not s[8].favorite and s[6].hidden)

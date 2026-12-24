@@ -894,7 +894,7 @@ local function panelSettings()
         local accents={"Theme"}
         for _,color in ipairs(colorsList) do accents[#accents+1]=color end
         selectOpt(bag,"accent","Accent",accents)
-        toggle(bag,"itemMenu","Right-click item menu","Right-click for favorites and item actions. At merchants, right-click still sells unprotected items.")
+        toggle(bag,"itemMenu","Middle-click item menu","Middle-click for favorites and deletion. Right-click uses, equips, opens or sells unprotected items.")
         toggle(bag,"allowDelete","Show Delete action","Only outside combat and vendors. Favorites must be unfavorited first.")
         toggle(bag,"boe","BoE badge","Binds when equipped. Search boe to find these items.")
         selectOpt(bag,"boeTint","BoE color",accents)
@@ -999,6 +999,16 @@ local function panelSettings()
         toggle(menu,"align","Align nearby tiles","Keep adjacent menu labels and underlines in line. Hold Alt when dropping a tile to leave it free.")
         numberOpt(h,"hoverFade","Button fade",0,250,10," ms")
         note="Unlock, drag a tile or right-click to dock."
+    elseif shared.section=="Experimental" then
+        local active=UI.weatherHidden()
+        item("Hide falling snow",active and shared.mint.."On" or muted.."Off",function()
+            UI.setWeather(not UI.weatherHidden())
+            UI.sync()
+        end,"Sets weather density to zero for snow and rain. Event snow may remain visible. Turn off to restore your previous density.",true)
+        items[#items].switch=true;items[#items].on=active
+        item("Weather density",UI.weatherDensity() or "Unavailable",function() UI.sync() end,
+            "Live client value. Zero requests no precipitation. Click to refresh.",true)
+        note="Also affects rain. Changes save immediately."
     elseif shared.section=="HUD tools" then
         item("Native WoW UI",UI.betaHidden and shared.mint.."Restore native HUD" or gold.."Hide native HUD",
             UI.betaToggle,"Keep EchoLedger, live aura icons and interactive windows. Toggle again or use /reload to recover. Changes are immediate and session-only.",true)

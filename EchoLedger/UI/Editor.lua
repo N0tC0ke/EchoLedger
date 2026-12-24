@@ -93,7 +93,7 @@ local function applyLayout()
 end
 -- Initialized later in shared: edit, render, close
 shared.section="Home"
-local sections={"Style","Colors","Presets","Vitals","Player","Target","Focus","Action bars","Cooldowns","Timers","Buffs","Watch list","Debuffs","Meter","Character","Stat order","Chat","Minimap","Torment","XP and rep","Quests","Inventory","Bags & menu","Original UI","Clean panels","Party & raid","Profiles","Nameplates","Pet","Class tools","Pet actions","Forms","Dungeons","Docking","Performance","Life bar","HUD tools","Class UI"}
+local sections={"Style","Colors","Presets","Vitals","Player","Target","Focus","Action bars","Cooldowns","Timers","Buffs","Watch list","Debuffs","Meter","Character","Stat order","Chat","Minimap","Torment","XP and rep","Quests","Inventory","Bags & menu","Original UI","Clean panels","Party & raid","Profiles","Nameplates","Pet","Class tools","Pet actions","Forms","Dungeons","Docking","Performance","Life bar","HUD tools","Class UI","Experimental"}
 local mapping={["Life bar"]="life",Pet="pet",["Class tools"]="classHUD",["Pet actions"]="petCommands",Forms="formCommands",Minimap="map",Torment="run",["XP and rep"]="progress",Quests="quests",Player="player",Target="target",Focus="focus",
     Timers="alerts",Debuffs="plates",Meter="meter",Character="stats"}
 function UI.bindSelect(frame,key,other)

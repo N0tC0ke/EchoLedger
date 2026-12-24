@@ -1,6 +1,6 @@
 # Echo Ledger
 
-**v2.1.1** · **A customizable HUD for Project Ebonhold** · WoW 3.3.5a · Interface 30300 · By **C0ke**
+**v2.1.2** · **A customizable HUD for Project Ebonhold** · WoW 3.3.5a · Interface 30300 · By **C0ke**
 
 [Download EchoLedger.zip](release/EchoLedger.zip?raw=1) · [Installation](#install-or-update) · [Screenshots](#screenshots) · [Commands](#during-play) · [Release notes](CHANGELOG.md)
 
@@ -33,7 +33,7 @@ For example, try “Make the party DPS label turn gold above 1,000 DPS and let m
 
 **Combat history is session-only by default.** To resume your existing archive and record future fights, open the meter cog outside combat and enable **Save to disk**. Your saved fights and character layouts are preserved.
 
-- **Inventory** · Find BoE gear with binding badges and the AH filter. Right-click to favorite matching stacks. BoE vendor protection starts on.
+- **Inventory** · Find BoE gear with binding badges and the AH filter. Middle-click to favorite matching stacks. BoE vendor protection starts on.
 - **Reports** · Graph damage, healing, incoming damage and procs over time or by stage. Click a bar to draft a summary in chat.
 - **Party DPS** · Compare teammates beside their health bars, including recognized pets and summons.
 - **Meter resets** · Choose whether to reset on dungeon, raid or PvP entry, or on joining a group.
@@ -49,7 +49,7 @@ For example, try “Make the party DPS label turn gold above 1,000 DPS and let m
 3. Enable Echo Ledger at character selection. Keep the client's ProjectEbonhold and EbonAPI modules enabled for live Echoes, server features and dungeon objectives.
 4. Sign in, type `/ledger`, and save a preset before making major changes. For an update to already loaded Lua files, use `/reload`.
 
-The ZIP contains the Lua modules in their UI subfolder, root scripts, manifest, bindings and three TGA textures. Keep the UI subfolder intact. Fully restart WoW after updating to 2.1.1 so the client reads the new manifest. It excludes character data and proprietary fonts. The UI can use local `consola.ttf` and `consolab.ttf` files or the game's fonts.
+The ZIP contains the Lua modules in their UI subfolder, root scripts, manifest, bindings and three TGA textures. Keep the UI subfolder intact. Fully restart WoW after updating to 2.1.2 so the client reads the new manifest. It excludes character data and proprietary fonts. The UI can use local `consola.ttf` and `consolab.ttf` files or the game's fonts.
 
 ## Screenshots
 
@@ -99,6 +99,12 @@ Use **Apply** to save your preview or **Cancel** to discard it. **Apply + Toolbe
 - Click a shortcut in the editor and select **Copy style**. Click another shortcut and select **Paste style**, or choose **Apply to all** to use the selected button's appearance across the menu. Positions, actions and tooltip preferences stay independent. Use **Undo** before applying to reverse the last change.
 - In **Looks**, use **Copy look** and **Paste look** to reuse a panel background, border and animation. Both clipboards last for the current UI session.
 - Save and load named layouts with `/ledger presets`. Settings and combat history are per character. Presets do not contain combat history or bag contents.
+
+## Experimental weather
+
+Open **Interface → Experimental** or type `/ledger experimental`. **Hide falling snow** asks the client to set weather density to zero. This also affects rain. It leaves terrain textures alone. Check the density readout if the client refuses the change. Custom event effects may still appear.
+
+Use `/ledger snow off` to suppress precipitation and `/ledger snow on` to restore your previous density. The preference starts off and saves immediately per character, independently of layout Apply and Cancel. Ledger restores the client setting on normal logout and reapplies your choice on login.
 
 ## HUD tools
 
@@ -201,7 +207,7 @@ Choose **Use button** and **Apply**. The custom button stays on that slot across
 | Chat styles | Choose **Chat → Messages** for alternating rows, channel markers, dividers or tinted rows. **Background** sets the panel color. Use sample data to see a linked item. |
 | Equip bags | Outside combat, drag a new bag onto slot **1–4** at the bottom of inventory. A **+** marks an empty slot. Click a slot to filter items, or hover for capacity. If a replacement fails, move the new bag to backpack **0** and empty the old one first. |
 | Affix marks | Items with affixes have a tinted square and colored outline. They appear in **Affix** and **Gear**, hidden from **Main** even with marks disabled. Pinned copies remain in **Fav**. Orange **!** means unknown, green **+** means a higher rank and blue **A** means already learned at this rank or higher. Search for `affix`, `unknown`, `upgrade` or the affix name within a bag tab. Toggle badges in Inventory settings. Marks do not protect items from sale. |
-| Item actions | Right-click an item outside combat and trading windows to open its menu. Choose **Favorite all copies** or **Unfavorite all copies**. Right-click the use row for native item use. Escape closes the menu. Disable **Item menu** at the inventory cog for classic right-click use. |
+| Item actions | Right-click to use, equip, open or sell an item. Middle-click outside combat and trading windows for favorites and deletion. Escape closes the menu. The inventory cog can disable the middle-click menu. |
 | Favorites | Every stack with the same item ID, including future pickups, goes into **Fav**. Other items in that category stay separate. Use **Pins** or `/ledger pins` for batch editing. At merchants, right-click still sells unprotected items. Favorites remain protected in Ledger bags. |
 | Delete stack | The menu offers deletion only for non-favorites. Check the stack count, then confirm. Slot changes cancel the action. Turn off **Delete action** to remove the control. Client restrictions and prompts still apply. |
 | Binding marks | BoE means binds when equipped, BoP means binds when picked up and SB means already soulbound. A tooltip showing only Soulbound cannot identify the original rule. Customize colors, visibility, labels, size and placement under Inventory. Search boe, bop or soulbound. |

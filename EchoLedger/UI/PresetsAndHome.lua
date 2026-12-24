@@ -175,7 +175,7 @@ UI.modules={
     {"Combat","Meter","Character","Stat order","Timers","Watch list","Debuffs"},
     {"Controls","Class UI","Action bars","Cooldowns","Totems","Pet actions","Forms","Bags & menu","Inventory"},
     {"World","Minimap","Quests","XP and rep","Torment","Dungeons"},
-    {"Interface","Chat","Buffs","Original UI","Performance","HUD tools"}
+    {"Interface","Chat","Buffs","Original UI","Performance","HUD tools","Experimental"}
 }
 function UI.buildHome()
     shared.edit.home=CreateFrame("Frame",nil,shared.edit);local home=shared.edit.home
@@ -230,6 +230,7 @@ function UI.buildHome()
     home.tools:SetHeight(28);home.party:SetHeight(28)
     for _,b in ipairs({home.tools,home.party}) do b.label:ClearAllPoints();b.label:SetPoint("CENTER") end
     local keywords={
+        Experimental="snow rain weather density falling particles precipitation winter",
         ["HUD tools"]="native wow ui hide remove blizzard restore hud hudcheck stock beta switch all elements",
         ["Class UI"]="class presets preview quick bind skills powers warrior paladin hunter rogue priest death knight shaman mage warlock druid",
         Performance="memory lag diagnostics stutter fps ping slowdown addons",

@@ -1,6 +1,6 @@
 ## Interface: 30300
 ## Title: Echo Ledger
-## Version: 2.1.1
+## Version: 2.1.2
 ## Author: C0ke
 ## Notes: Character HUD, combat meters, inventory, groups and dungeon rewards. Open /ledger for settings.
 ## OptionalDeps: EbonAPI, ProjectEbonhold

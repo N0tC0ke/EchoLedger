@@ -35,15 +35,53 @@ do
         end
     end
 end
-for _,event in ipairs({"PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","PARTY_MEMBERS_CHANGED","RAID_ROSTER_UPDATE"}) do
+-- A character preference controls a client-wide CVar. Return it at logout
+-- (including stock-mode reloads). Never write over a later manual adjustment.
+do
+    function UI.weatherDensity()
+        if not GetCVar then return nil end
+        local ok,value=pcall(GetCVar,"weatherDensity")
+        if ok then return tonumber(value) end
+    end
+    function UI.weatherHidden()
+        return EchoLedgerArchive().hidePrecipitation==true
+    end
+    function UI.setWeather(hidden,leaving)
+        local log=EchoLedgerArchive()
+        local current=UI.weatherDensity()
+        if not current or not SetCVar then
+            if not leaving then say("Weather control is unavailable on this client.") end
+            return
+        end
+        local previous=tonumber(log.previousWeatherDensity)
+        if hidden and (current>0 or not log.hidePrecipitation) then previous=current end
+        local target=hidden and 0 or (previous or 3)
+        if not hidden and current>0 then target=current end
+        if target<0 or target>3 then target=3 end
+        if current~=target and (not pcall(SetCVar,"weatherDensity",tostring(target)) or UI.weatherDensity()~=target) then
+            if not leaving then say("Weather change rejected. Density is "..tostring(UI.weatherDensity())..".") end
+            return
+        end
+        if not leaving then
+            log.previousWeatherDensity=hidden and previous or nil
+            log.hidePrecipitation=hidden or nil
+        end
+    end
+end
+for _,event in ipairs({"PLAYER_LOGOUT","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","PARTY_MEMBERS_CHANGED","RAID_ROSTER_UPDATE"}) do
     driver:RegisterEvent(event)
 end
 driver:SetScript("OnEvent",function(_,event)
+    if event=="PLAYER_LOGOUT" then
+        if shared.db and UI.weatherHidden() then UI.setWeather(false,true) end
+        return
+    end
     if shared.db then UI.resetContext(false,event);return end
     if event and event~="PLAYER_ENTERING_WORLD" then return end
     local log=EchoLedgerArchive()
     if type(log.meter)~="table" then log.meter={} end
     shared.db=log.meter
+    if log.hidePrecipitation==true then UI.setWeather(true) end
     shared.db.saveCombat=shared.db.saveCombat==true
     -- Normalize existing saved totals without attaching a session to SavedVariables.
     local total=type(shared.db.total)=="table" and shared.db.total or blank()
@@ -133,6 +171,15 @@ SlashCmdList.ECHOLEDGERPANEL=function(msg)
         return
     end
     if cmd=="classui" then UI.openPage("Class UI");return end
+    if cmd=="experimental" then UI.openPage("Experimental");return end
+    if cmd=="snow" then
+        local mode=msg:lower():match("^%s*%S+%s+(%S+)")
+        if mode~="on" and mode~="off" then UI.openPage("Experimental");return end
+        UI.setWeather(mode=="off")
+        UI.sync()
+        say("Weather density "..tostring(UI.weatherDensity())..". Snow and rain share this setting.")
+        return
+    end
     if cmd=="hudtools" then UI.openPage("HUD tools");return end
     if cmd=="class" then UI.openPage("Class tools");return end
     if cmd=="pet" then UI.openPage("Pet");return end

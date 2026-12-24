@@ -268,7 +268,7 @@ local function itemHover(b)
     if GameTooltip.AddLine then
         if b.affix then UI.affixHint(b) end
         if b.protectedBoe then GameTooltip:AddLine(b.binding=="pending" and "Checking item binding" or "BoE vendor protection",.38,1,.65) end
-        if b.context then GameTooltip:AddLine("Right-click for item actions",.55,.88,1) end
+        if b.context then GameTooltip:AddLine("Middle-click for item actions",.55,.88,1) end
         if b.favorite then GameTooltip:AddLine("Pinned  /  "..b.pinSource,.98,.79,.32) end
         if bags.pinning then
             GameTooltip:AddLine("Left-click to "..(b.favorite and "unpin" or "pin").." this item, all stacks",.54,.9,1)
@@ -430,12 +430,7 @@ do
         p:ClearAllPoints();p:SetPoint("TOPLEFT",b,"TOPRIGHT",5,0);p:Show()
     end
     function UI.itemClicks(b,c)
-        local enabled=c.itemMenu and b.itemID and available() and true or false
-        if b.context~=enabled then
-            b.context=enabled
-            if enabled then b:RegisterForClicks("LeftButtonUp")
-            else b:RegisterForClicks("LeftButtonUp","RightButtonUp") end
-        end
+        b.context=c.itemMenu and b.itemID and available() and true or false
     end
 end
 local function makeItem(parent,bag,index)
@@ -444,6 +439,9 @@ local function makeItem(parent,bag,index)
     -- Calling the same handlers from addon Lua loses the trusted item-use path.
     local id="EchoLedgerBagSlot"..(bag<0 and "Keys" or bag).."_"..index
     local b=CreateFrame("Button",id,parent,"ContainerFrameItemButtonTemplate")
+    -- Keep native use, equip, loot and vendor actions on the template.
+    -- Middle mouse is handled by OnMouseUp only, never by its item OnClick.
+    b:RegisterForClicks("LeftButtonUp","RightButtonUp")
     b.bag=bag;b.slot=index;b:SetID(index);b:SetSize(37,37)
     local rim=_G[id.."NormalTexture"]
     if rim then rim:Hide() end
@@ -473,7 +471,7 @@ local function makeItem(parent,bag,index)
     guard:EnableMouseWheel(true);guard:SetScript("OnMouseWheel",function(_,d) turnPage(-d) end)
     b:SetScript("OnEnter",function(self) UI.hover(self,true);itemHover(self) end);b.UpdateTooltip=itemHover
     local function menuClick(self,mouse)
-        if mouse=="RightButton" then UI.showItemMenu(self) end
+        if mouse=="MiddleButton" then UI.showItemMenu(self) end
     end
     if not b.HookScript then b:SetScript("OnMouseUp",menuClick) end
     if b.HookScript then

@@ -1,3 +1,9 @@
+# Echo Ledger 2.1.2
+
+- Restored native right-click to use, equip, open and sell items. Middle-click opens favorites and deletion outside combat and trading windows. Merchant protection still applies.
+- Added Interface > Experimental and `/ledger snow off` and `/ledger snow on`. This changes normal weather density for snow and rain. Server event snowfall can remain visible at zero. No client texture patch is included.
+- Added checks for inventory click handling, weather settings, rejected changes and restoration after logout.
+
 # Echo Ledger 2.1.1
 
 - Split Layout.lua into 34 modules. Keep the entire EchoLedger/UI folder and fully restart WoW after upgrading. Existing saved settings and fight formats are unchanged.

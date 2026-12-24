@@ -21,6 +21,11 @@ local create=CreateFrame
 local buttons={}
 function CreateFrame(k,n,p,t)
  local f=create(k,n,p)
+ if t=="ContainerFrameItemButtonTemplate" then
+  f.nativeClick=function(self,mouse)self.lastNativeClick=mouse end
+  f:SetScript("OnClick",f.nativeClick)
+  function f:RegisterForClicks(...) self.registeredClicks={...} end
+ end
  if t=="SecureActionButtonTemplate" then
   table.insert(buttons,f)
   function f:SetAttribute(k,v)assert(not combat);self[k]=v end

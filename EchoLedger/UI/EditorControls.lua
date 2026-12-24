@@ -68,7 +68,7 @@ local groups={
     ["Class UI"]={["Class actions"]="Abilities and keys",["Class preset"]="Class layout"},
     Looks={Motion="Animation",["Same group"]="Share appearance"},
 }
-local first={Style="Theme",Presets="Built-in styles",Profiles="Restore layouts",Vitals="Preview",["HUD tools"]="HUD visibility",["Class UI"]="Class previews",
+local first={Experimental="Weather",Style="Theme",Presets="Built-in styles",Profiles="Restore layouts",Vitals="Preview",["HUD tools"]="HUD visibility",["Class UI"]="Class previews",
     ["Action bars"]="Active bar",Chat="Messages and links",Inventory="Inventory and items",Nameplates="Unit selection",
     ["Watch list"]="Tracked spells",["Stat order"]="Visible stats",Performance="Diagnostics",Cooldowns="Casting effect",
     Dungeons="Dungeon finder",Looks="Panel style",Buffs="Icons and timers",["Original UI"]="Native elements"}
