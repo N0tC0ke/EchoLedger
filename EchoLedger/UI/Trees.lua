@@ -842,7 +842,7 @@ function UI.initTrees()
         d:SetAllPoints(f);d:SetFrameLevel(f:GetFrameLevel()+40);d:EnableMouse(true)
         fill(d,.005,.012,.02,.78)
         local box=CreateFrame("Frame",nil,d);box:SetPoint("CENTER");box:SetSize(414,148)
-        fill(box,.034,.072,.10,1);rect(box,0,0,414,2,.22,.85,.74)
+        UI.chromeFill(box,"panel");rect(box,0,0,414,2,.22,.85,.74)
         d.name=text(box,9,13,396,"CENTER","GameFontNormal");d.name:SetHeight(32)
         d.cost=text(box,9,51,396,"CENTER")
         d.note=text(box,9,77,396,"CENTER")
@@ -1223,7 +1223,7 @@ function UI.initTrees()
             m=CreateFrame("Frame",nil,f);f.mods=m;m.rows={}
             m:SetScript("OnHide",function() caption(f.buffs,"Modifiers") end)
             m:SetFrameLevel(f:GetFrameLevel()+15);m:EnableMouse(true);m:EnableMouseWheel(true)
-            fill(m,.018,.036,.059,1)
+            UI.chromeFill(m,"panel")
             m.icon=rect(m,9,7,32,32,1,1,1);m.icon:SetDrawLayer("ARTWORK")
             m.title=text(m,50,5,220,"LEFT","GameFontNormal");m.summary=text(m,50,23,260)
             m.body=text(m,10,46,360);UI.fonts[m.body]=nil
@@ -1349,7 +1349,7 @@ function UI.initTrees()
         f:Show();UI.paintTree(key)
     end
     function UI.talentShortcut(_,mouse)
-        if mouse=="RightButton" or locked() then native(false)
+        if mouse=="RightButton" and not locked() then native(false)
         else UI.toggleTree("talents") end
     end
     function UI.bindTrees(enabled)

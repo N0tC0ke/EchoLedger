@@ -120,6 +120,219 @@ function f.shards.icon:SetTexture(t)self.path=t end
 function f.orbs.icon:SetTexture(t)self.path=t end
 function f.cache.icon:SetTexture(t)self.path=t end
 receive(v);tick();tick();tick()
+local journalBackup=ProjectEbonhold.JournalData
+ProjectEbonhold.JournalData={dungeons={{name="Gnomeregan",file="Gnomeregan",bosses={
+ {name="Grubbis",pin={2,.15,.05}},{name="Viscous Fallout",pin={1,.5,.5}},
+ {name="Extra",pin={2,.33,.2}}}}}}
+local oldLog={GetNumQuestLogEntries,GetQuestLogTitle,GetNumQuestLeaderBoards,GetQuestLogLeaderBoard}
+local complete,scans=false,0
+function GetNumQuestLogEntries() scans=scans+1;return 1 end
+function GetQuestLogTitle() return "An extra task" end
+function GetNumQuestLeaderBoards() return 1 end
+function GetQuestLogLeaderBoard() return "Extra slain: 0/1","monster",complete end
+local oldLock=InCombatLockdown
+function InCombatLockdown()return true end
+local link=f.rows[1].hit
+link.scripts.OnMouseUp(link,"LeftButton")
+local m=EchoLedgerMap
+assert(m:IsShown() and m.file=="Gnomeregan" and m.floor==2 and m.zoom==2)
+assert(m.points[1].required and m.points[2].quest:find("An extra task"))
+local layer=EchoLedger_map.bossLayer
+local arrow=layer.arrow
+local oldIndoor=IsIndoors
+local oldMap,oldFloor,oldPosition,oldFacing,oldCvar=GetMapInfo,GetCurrentMapDungeonLevel,GetPlayerMapPosition,GetPlayerFacing,GetCVar
+local oldWidth,oldZoom=Minimap.GetWidth,Minimap.GetZoom
+local floor,face,rot,zoom,x=1,0,"0",0,.1
+function GetMapInfo()return "Gnomeregan" end
+function GetCurrentMapDungeonLevel()return floor end
+function GetPlayerMapPosition()return x,.05 end
+function GetPlayerFacing()return face end
+function Minimap:GetWidth()return 180 end
+function Minimap:GetZoom()return zoom end
+function GetCVar(k)if k=="rotateMinimap" then return rot end end
+function IsIndoors()return true end
+local function move()layer.scripts.OnUpdate(layer,.2)end
+move()
+assert(arrow:IsShown() and arrow.icon.hidden and arrow.range.caption=="Floor 2")
+floor=2;move()
+assert(arrow.range.caption=="Direct  38 yd" and math.abs(arrow.angle+math.pi/2)<.01)
+local icon=layer.icons[1]
+assert(icon.focus and icon.x==23 and icon.y==0)
+face=math.pi/2;rot="1";move()
+assert(icon.x==0 and icon.y==-23 and math.abs(arrow.angle+math.pi)<.01)
+zoom=5;move();assert(icon.y==-80)
+x=.15;move();assert(arrow.icon.hidden and arrow.range.caption=="At marker")
+arrow.scripts.OnMouseUp(arrow,"RightButton");move();assert(arrow.hidden)
+icon.scripts.OnMouseUp(icon,"LeftButton");move();assert(arrow:IsShown())
+-- A death should beat a late instance packet and survive a stale one.
+do
+ local originalGUID,originalDead=UnitGUID,UnitIsDeadOrGhost
+ function UnitGUID(unit) if unit=="target" then return "boss-guid" end return originalGUID(unit) end
+ local corpse=false
+ function UnitIsDeadOrGhost(unit) if unit=="target" then return corpse end return originalDead(unit) end
+ send("UNIT_DIED",nil,nil,0,"trash","Trogg",0)
+ assert(arrow:IsShown())
+ send("UNIT_DIED",nil,nil,0,"boss-guid","Grubbis",0)
+ assert(arrow.hidden,"combat death must clear the arrow immediately")
+ receive(v);move();m.scripts.OnUpdate(m,.2)
+ assert(f.rows[1].strike:IsShown() and icon.hidden)
+ for _,pin in ipairs(m.pins) do
+  assert(pin.hidden or not pin.sourcePoint or not pin.sourcePoint[4])
+ end
+ assert(arrow:IsShown() and arrow.target.name=="Viscous Fallout" and not v.bosses[1].dead)
+ link.scripts.OnMouseUp(link,"LeftButton");move()
+ assert(arrow.target.name=="Viscous Fallout","stale tracker click reselected corpse")
+ send("UNIT_DIED",nil,nil,0,"boss-two","Viscous Fallout",0)
+ move();assert(arrow.hidden,"no living bosses remain")
+ events.scripts.OnEvent(nil,"PLAYER_ENTERING_WORLD");receive(v)
+ link.scripts.OnMouseUp(link,"LeftButton");move();assert(arrow:IsShown())
+ corpse=true;move()
+ assert(arrow.hidden or arrow.target.name~="Grubbis","target corpse still selected")
+ move();assert(arrow.target.name=="Viscous Fallout")
+ corpse=false
+ events.scripts.OnEvent(nil,"PLAYER_ENTERING_WORLD");receive(v)
+ local cfg=EchoLedgerArchive().meter.hud.map
+ cfg.autoBoss=false
+ link.scripts.OnMouseUp(link,"LeftButton");move()
+ events.scripts.OnEvent(nil,"PLAYER_TARGET_CHANGED")
+ send("UNIT_DIED",nil,nil,0,"boss-guid",nil,0);move()
+ assert(arrow.hidden and not arrow.target and f.rows[1].state.caption:find("Down"))
+ cfg.autoBoss=true
+ events.scripts.OnEvent(nil,"PLAYER_ENTERING_WORLD");receive(v)
+ m.search:SetText("Grubbis");m.search.scripts.OnTextChanged(m.search)
+ click(m.directory.rows[1])
+ assert(EchoLedgerWaypoint:IsShown())
+ send("UNIT_DIED",nil,nil,0,"boss-guid","Grubbis",0)
+ assert(not EchoLedgerWaypoint:IsShown())
+ move();assert(arrow.target.name=="Viscous Fallout")
+ UnitGUID,UnitIsDeadOrGhost=originalGUID,originalDead
+ events.scripts.OnEvent(nil,"PLAYER_ENTERING_WORLD");receive(v)
+ link.scripts.OnMouseUp(link,"LeftButton");move();assert(arrow:IsShown())
+end
+-- A kill advances to a live objective without another click.
+v.bosses[1].dead=true;receive(v);move()
+assert(arrow.target.name=="Viscous Fallout" and arrow.range.caption=="Floor 1")
+v.bosses[1].dead=false
+local fake=ProjectEbonhold.JournalData
+local function boss(name,level,u,w)return {name=name,pin={level,u/501,w/334}} end
+local dm={file="TheDeadmines",name="Deadmines",bosses={
+    boss("First",1,189,204),boss("Last",2,304,153),boss("Near",1,247,291)}}
+ProjectEbonhold.JournalData={dungeons={dm}}
+local y
+function GetMapInfo()return dm.file end
+function GetPlayerMapPosition()return x,y end
+function travel(l,u,w)
+ floor=l;x=u/501;y=w/334;now=now+.2;move()
+end
+receive(dm);travel(1,189,204)
+local function follow(i)
+ local b=f.rows[i].hit
+ b.scripts.OnMouseUp(b,"LeftButton");move()
+end
+follow(1);dm.bosses[1].dead=true;receive(dm);move()
+assert(arrow.target.name=="Near" and arrow.range.caption:find("Turn"))
+m.scripts.OnUpdate(m,.2)
+local function lines(obj)
+ local r=obj.routeLine
+ assert(r and r.used>0 and r.used<=r.limit)
+ return r.used
+end
+lines(m);lines(layer)
+local count=#layer.routeLine
+for i=1,20 do move() end
+assert(count==#layer.routeLine)
+zoom=0;rot="1";face=1.2;move();lines(layer)
+click(m.plus);lines(m)
+
+follow(2)
+assert(arrow.range.caption:find("Turn"))
+m.scripts.OnUpdate(m,.2)
+assert(m.floor==2 and layer.floor==1)
+lines(m);lines(layer)
+travel(1,302,191);now=now+3;move()
+assert(arrow.range.caption=="Go to floor 2",arrow.range.caption)
+travel(2,62,253)
+assert(arrow.range.caption:find("Turn"),arrow.range.caption)
+dm.bosses[2].dead=true;dm.bosses[3].dead=true;receive(dm);move()
+assert(arrow.hidden and layer.routeLine.used==0 and m.routeLine.used==0)
+-- Trace an L on an uncharted part of the floor, then walk it backwards.
+dm.bosses={boss("Corner",2,400,240)}
+receive(dm)
+for u=400,440,5 do travel(2,u,240) end
+for w=235,200,-5 do travel(2,440,w) end
+face=0;follow(1)
+assert(arrow.range.caption:find("Turn") and math.abs(math.abs(arrow.angle)-math.pi)<.01)
+travel(1,400,210);travel(1,405,210);follow(1)
+assert(arrow.range.caption=="Go to floor 2" or arrow.range.caption:find("Turn"))
+arrow.scripts.OnMouseUp(arrow,"RightButton")
+assert(layer.routeLine.used==0 and m.routeLine.used==0)
+-- A displaced raid pin uses the same estimated room on both views.
+local raidZone={name="Black Temple",file="BlackTemple",raid=true,bosses={
+ {name="Supremus",enc=602,pin={2,.15,.50}},{name="Shade of Akama",enc=603,pin={1,.70,.18}}}}
+ProjectEbonhold.JournalData={raids={raidZone}}
+local oldTerrain= DungeonUsesTerrainMap
+local oldJournal,oldLockout=ProjectEbonhold.Journal,ProjectEbonhold.RaidLockout
+function DungeonUsesTerrainMap()return 0 end
+local portraits=0
+raidZone.bosses[2].icon="test"
+ProjectEbonhold.Journal={SetBossIcon=function(tex,b) portraits=portraits+1;tex:SetTexture(b.icon) end}
+ProjectEbonhold.RaidLockout={IsLooted=function(id)return id==603 end}
+
+function GetMapInfo()return "BlackTemple" end
+function GetPlayerMapPosition()return 78/300,35/200 end
+floor=2;now=now+3;receive(raidZone);follow(1);m.scripts.OnUpdate(m,.2)
+assert(m.floor==2 and #m.points==2 and layer.arrow.target.name=="Supremus")
+assert(m.points[2].lockout and not m.points[2][4] and m.points[2].tip:find("already claimed"))
+click(m.reset)
+assert(portraits>0)
+local cross=false
+for _,pin in ipairs(m.pins) do if pin.cross and pin.cross:IsShown() then cross=true end end
+assert(cross)
+-- Server lockouts can change without another tracker packet or map redraw.
+ProjectEbonhold.RaidLockout.IsLooted=function()return false end
+now=now+3;move();m.scripts.OnUpdate(m,.2)
+assert(not layer.points[2].lockout and not m.points[2].lockout and not m.points[2][4])
+ProjectEbonhold.RaidLockout.IsLooted=function()return true end
+now=now+3;move();m.scripts.OnUpdate(m,.2)
+assert(layer.points[1].lockout and m.points[1].lockout and not m.points[1][4])
+function DungeonUsesTerrainMap()return 1 end
+floor=3;move();assert(layer.floor==2)
+floor=2;DungeonUsesTerrainMap=oldTerrain
+ProjectEbonhold.Journal,ProjectEbonhold.RaidLockout=oldJournal,oldLockout
+lines(m);lines(layer)
+raidZone.bosses[1].dead=true;receive(raidZone);move()
+assert(layer.arrow.target.name=="Shade of Akama" and layer.arrow.target.level==2)
+follow(1)
+assert(layer.arrow.target.name=="Shade of Akama" and arrow:IsShown())
+assert(raidZone.bosses[2].pin[1]==1 and m.points[1][4])
+lines(layer)
+receive({hidden=true})
+assert(arrow.hidden)
+click(m.bosses);click(m.book.raids)
+for _,row in ipairs(m.book.rows) do assert(row.entry[7]) end
+click(m.bosses);click(m.bosses)
+m.book.rows[1].scripts.OnMouseUp(m.book.rows[1]);move()
+assert(arrow:IsShown() and arrow.target.name=="Supremus")
+arrow.scripts.OnMouseUp(arrow,"RightButton")
+ProjectEbonhold.JournalData=fake;receive(v);link.scripts.OnMouseUp(link,"LeftButton")
+GetMapInfo,GetCurrentMapDungeonLevel,GetPlayerMapPosition,GetPlayerFacing,GetCVar=oldMap,oldFloor,oldPosition,oldFacing,oldCvar
+IsIndoors=oldIndoor
+Minimap.GetWidth,Minimap.GetZoom=oldWidth,oldZoom
+
+local before=scans
+for i=1,10 do m.scripts.OnUpdate(m,.16) end
+assert(scans==before)
+complete=true;m.scripts.OnEvent(m,"QUEST_LOG_UPDATE");m.scripts.OnUpdate(m,.2)
+assert(not m.points[2].quest)
+v.bosses[1].dead=true;receive(v)
+assert(m.points[1][4] and not m.points[1].required and arrow.hidden)
+v.bosses[1].dead=false;receive(v)
+assert(f.rows[1].strike.hidden)
+m:Hide()
+InCombatLockdown=oldLock
+GetNumQuestLogEntries,GetQuestLogTitle,GetNumQuestLeaderBoards,GetQuestLogLeaderBoard=unpack(oldLog,1,4)
+ProjectEbonhold.JournalData=journalBackup
+
 assert(f.shards.icon.path:find("soulcage_frost") and f.orbs.icon.path:find("inv_112_arcane_orb"))
 for _,b in ipairs({f.shards,f.orbs}) do
  b.scripts.OnEnter(b)

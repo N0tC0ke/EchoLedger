@@ -33,7 +33,7 @@ click(e.undo);click(e.apply);h=EchoLedgerFights.meter.hud
 assert(not h.shortcuts.items[5] or h.shortcuts.items[5].width~=127)
 cmd("ui");selectTile(12);option("Apply to all").fn()
 click(e.apply);h=EchoLedgerFights.meter.hud;c=h.shortcuts
-for i=1,13 do
+for i=1,14 do
  assert(c.items[i].width==127 and c.items[i].textColor==5)
  assert(h.tooltips["menu"..i]==(i==12))
 end

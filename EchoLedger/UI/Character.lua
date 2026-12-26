@@ -123,7 +123,7 @@ function UI.initPaper()
         if not p then
             p=CreateFrame("Frame",nil,sheet);sheet.picker=p;p.rows={}
             p:SetSize(356,344);p:SetPoint("RIGHT",sheet,"RIGHT",-5,0)
-            p:SetFrameLevel(sheet:GetFrameLevel()+30);p:EnableMouse(true);fill(p,.016,.034,.057,1)
+            p:SetFrameLevel(sheet:GetFrameLevel()+30);p:EnableMouse(true);UI.chromeFill(p,"panel")
             p.title=text(p,10,9,306);p.current=text(p,10,32,334)
             p.status=text(p,48,314,260,"CENTER")
             caption(button(p,320,6,30,function() p:Hide() end),"X")
@@ -134,7 +134,7 @@ function UI.initPaper()
                 local row=button(p,7,56+(i-1)*42,342,function(self)
                     if HandleModifiedItemClick then HandleModifiedItemClick(self.item.link) end
                 end)
-                p.rows[i]=row;row.label:Hide();row:SetHeight(39);fill(row,.043,.082,.126)
+                p.rows[i]=row;row.label:Hide();row:SetHeight(39);UI.chromeFill(row,"row")
                 row.art=rect(row,4,3,33,33,1,1,1);row.art:SetDrawLayer("ARTWORK")
                 row.name=text(row,42,2,225);row.note=text(row,42,20,225)
                 row:SetScript("OnEnter",function(self)

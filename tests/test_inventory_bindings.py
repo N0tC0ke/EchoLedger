@@ -47,13 +47,13 @@ local s=bag.itemFrame.items
 assert(s[1].binding=="boe" and s[2].binding=="soul" and s[3].binding=="bop")
 assert(s[1].bindingTag.label.caption:find("BoE") and s[2].bindingTag.label.caption:find("SB"))
 local before=scans
-click(bag.tabs[10])
+click(bag.tabs[9])
 assert(scans==before and s[1]:IsShown() and s[5]:IsShown() and s[2].hidden and s[3].hidden and s[4].hidden)
 click(bag.settings)
 local opts=EchoLedgerBagSettings.rows
 click(opts.ahMode);assert(s[5].hidden)
 click(opts.boe);assert(s[1].bindingTag.hidden)
-click(opts.ahTab);assert(bag.filter==1 and bag.tabs[10].hidden)
+click(opts.ahTab);assert(bag.filter==1 and bag.tabs[9].hidden)
 click(bag.settings)
 event("MERCHANT_SHOW")
 assert(s[1].guard:IsShown() and s[2].guard.hidden and not s[1].context)

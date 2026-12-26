@@ -28,6 +28,75 @@ local control=shared.control
 local buildEditor=shared.buildEditor
 local panelSettings=shared.panelSettings
 
+-- Settings callbacks can edit a snapshot while combat keeps the real HUD, chat,
+-- spell buttons and fight counters. Always restore the live database on error.
+function UI.editorCall(fn,...)
+    local d=UI.combatDraft
+    if not d or UI.saved then return fn(...) end
+    local live=shared.db
+    UI.saved=live;shared.db=d.view
+    local ok,result=pcall(fn,...)
+    shared.db=live;UI.saved=nil
+    if not UI.combatDraft then UI.finishQueuedLayout() end
+    if not ok then error(result) end
+    return result
+end
+local function values(source)
+    local t=snapshot(source)
+    t.saveCombat=source.saveCombat or false
+    return t
+end
+-- Merge only edits. Changes made to the running HUD during combat win on
+-- untouched fields (for example the selected meter period and active Call).
+local function mergeEdits(dst,base,view)
+    for k,v in pairs(view) do
+        if type(v)=="table" and type(base[k])=="table" and type(dst[k])=="table" then
+            mergeEdits(dst[k],base[k],v)
+        elseif v~=base[k] then dst[k]=copy(v) end
+    end
+    for k in pairs(base) do if view[k]==nil then dst[k]=nil end end
+end
+function UI.finishQueuedLayout()
+    local d=UI.queuedLayout
+    if not d or locked() then return end
+    UI.queuedLayout=nil
+    mergeEdits(shared.db,d.base,d.view)
+    shared.db.layoutSlots=d.slots;shared.db.namedPresets=d.presets
+    if d.parts then EchoLedgerClassLayouts=d.parts end
+    UI.pending=true
+    if UI.astralApplied then UI.astralApplied(true) end
+    say("Combat settings applied.")
+end
+local function endDraft(commit)
+    local d=UI.combatDraft
+    if not d then return end
+    UI.combatDraft=nil
+    if commit then
+        d.slots=UI.slots;d.presets=UI.presets;d.parts=UI.classDraft
+        UI.queuedLayout=d
+    end
+    UI.undo=nil;UI.slots=nil;UI.presets=nil;UI.classDraft=nil;UI.partPick=nil;UI.previewParts=nil
+    UI.sample=false;UI.peek=false;UI.rankSample=nil;UI.groupPreview=nil;UI.groupPreviewActive=nil
+    if shared.edit.scriptBox then shared.edit.scriptBox:Hide() end
+    shared.edit.filter:ClearFocus();shared.edit.entry:ClearFocus();shared.edit.presetName:ClearFocus()
+    shared.edit:Hide()
+    if commit then
+        if locked() then say("Settings queued for the end of combat.") end
+        if not UI.saved then UI.finishQueuedLayout() end
+    end
+end
+function UI.combatSettings()
+    if not UI.saved or UI.combatDraft then return end
+    local current=shared.db
+    current.saveCombat=current.saveCombat or false
+    local d={view=current,base=values(UI.saved)}
+    local undo,slots,presets,parts=UI.undo,UI.slots,UI.presets,UI.classDraft
+    local priority=UI.priorityPanel and UI.priorityPanel:IsShown()
+    shared.close(false)
+    UI.combatDraft=d;UI.undo=undo;UI.slots=slots;UI.presets=presets;UI.classDraft=parts
+    shared.edit:Show();shared.render()
+    if priority then UI.openPriority(UI.priorityPanel.buff) end
+end
 local function settings()
     local items,note=panelSettings()
     for _,v in ipairs(items) do
@@ -61,15 +130,18 @@ local function settings()
     return items,note
 end
 shared.render=function()
+    if UI.combatDraft and not UI.saved then return UI.editorCall(shared.render) end
     if not UI.saved then return end
     shared.edit.entry:Hide();shared.edit.entry:ClearFocus()
     shared.edit.presetName:Hide();shared.edit.presetName:ClearFocus();UI.confirmPreset=nil
+    if not UI.combatDraft then
     UI.groupPreview=shared.section=="Party & raid" and (UI.groupKey or "party") or shared.section=="Looks" and UI.lookTargets[UI.lookIndex or 1][1] or nil
     UI.groupPreviewActive=UI.groupPreview=="party" or UI.groupPreview=="raid" or UI.groupPreview=="group"
     for _,k in ipairs({"group","party","raid"}) do UI.drawGroup(UI.widgets[k]) end
     layoutGrid()
     if shared.section~="Class UI" then UI.previewParts=nil;UI.partPick=nil end
     UI.classLayout()
+    end
     local items,note=settings()
     shared.edit.items=items;shared.edit.picker:Hide();shared.edit.picker.current=nil
     local filter=shared.edit.filter
@@ -79,9 +151,11 @@ shared.render=function()
     end
     show(filter,shared.section~="Home");show(shared.edit.clearFilter,shared.section~="Home")
 
+    if not UI.combatDraft then
     UI.runPreview=shared.section=="Dungeons" or shared.section=="HUD tools" and UI.sample
     UI.drawRun()
     UI.previewPlate(shared.edit,shared.section=="Nameplates" or shared.section=="Debuffs" or shared.section=="HUD tools" and UI.sample)
+    elseif shared.edit.plateDemo then shared.edit.plateDemo:Hide() end
     caption(shared.edit.looks,shared.section=="Looks" and gold.."Back" or shared.mint.."Looks",shared.section=="Looks" and "Return to panel settings" or "Customize one panel's appearance")
     show(shared.edit.looks,shared.section=="Looks" or shared.section=="Style" or shared.section=="Vitals" or shared.section=="Party & raid" or mapping[shared.section]
         or (shared.section=="Bags & menu" and UI.menuPick) or shared.section=="Inventory" or shared.section=="Chat" or shared.section=="Clean panels" or shared.section=="Totems" or shared.section=="Action bars")
@@ -90,7 +164,7 @@ shared.render=function()
     shared.edit.list:layout(items)
     for name,b in pairs(shared.edit.nav) do
         caption(b,(name==shared.section and shared.mint or muted)..name,name)
-        if name==shared.section then b.bg:SetTexture(.09,.25,.28,.98) else b.bg:SetTexture(.066,.09,.135,.99) end
+        UI.chrome(b.bg,name==shared.section and "selected" or "control")
     end
     UI.renderHome()
     shared.edit.heading:SetText(shared.section=="Home" and shared.mint.."Modules" or shared.mint..shared.section.."|r")
@@ -110,14 +184,14 @@ shared.render=function()
             row.value:SetWidth(w);row.value.label:SetWidth(w)
             show(row.track,v.switch);show(row.knob,v.switch)
             if v.switch then
-                row.value.bg:SetTexture(.055,.095,.13,1)
+                UI.chrome(row.value.bg,"alt")
                 row.knob:ClearAllPoints();row.knob:SetPoint("TOPLEFT",v.on and 235 or 221,-7)
                 if v.on then
                     row.track:SetTexture(.06,.43,.37,1);row.knob:SetTexture(.65,1,.9,1)
                 else
                     row.track:SetTexture(.16,.21,.27,1);row.knob:SetTexture(.57,.65,.74,1)
                 end
-            else row.value.bg:SetTexture(.083,.137,.19,1) end
+            else UI.chrome(row.value.bg,v.swatch or "control") end
             show(row.pick,v.choices);show(row.found,filter.found==i)
             show(row.inc,not wide and not v.choices);show(row.dec,not wide and not v.choices)
         end
@@ -128,13 +202,21 @@ shared.render=function()
     shared.edit.status:SetText(query and (filter.found and gold.."Enter for next" or muted.."No match") or muted.."Click HUD to edit")
     caption(shared.edit.preview,UI.sample and gold.."Show live" or "Sample data","Switch preview data")
     caption(shared.edit.undo,#UI.undo>0 and "Undo" or muted.."Undo","Undo the last layout change")
-    UI.scaleControls()
+    local draft=UI.combatDraft
+    show(shared.edit.preview,not draft);show(shared.edit.hiddenPreview,not draft)
+    caption(shared.edit.apply,draft and locked() and gold.."Queue" or shared.mint.."Apply")
+    if draft then
+        shared.edit.live:SetText(gold.."DRAFT")
+        shared.edit.note:SetText(muted.."Edit settings here. Secure layout changes wait for combat to end.")
+        shared.edit.status:SetText(gold.."HUD stays live")
+    else UI.scaleControls() end
 end
 function UI.sync(inventoryOnly)
     if not inventoryOnly then UI.followDocks() end
     if UI.saved then shared.render() end
 end
 shared.close=function(commit)
+    if UI.combatDraft then endDraft(commit);return end
     if UI.meterMenu then UI.meterMenu:Hide() end
     if UI.inventoryMenu then UI.inventoryMenu:Hide() end
     if UI.paperMenu then UI.paperMenu:Hide() end
@@ -157,12 +239,14 @@ shared.close=function(commit)
         UI.saved.layoutSlots=UI.slots
         UI.saved.namedPresets=UI.presets
     end
-    UI.classDraft=nil;UI.partPick=nil;UI.previewParts=nil
+    UI.classDraft=nil;UI.partPick=nil;UI.previewParts=nil;UI.rankSample=nil
+    if UI.priorityPanel then UI.priorityPanel:Hide() end
     shared.db=UI.saved;UI.saved=nil;UI.undo=nil;UI.slots=nil;UI.sample=false;UI.peek=false;UI.vitalTest=nil;UI.previewCrowd=nil
     UI.presets=nil;shared.edit.presetName:ClearFocus();shared.edit.presetName:Hide()
     shared.edit.entry:ClearFocus();shared.edit:Hide();layoutGrid();shared.scroll=0;shared.resetUntil=0
     UI.scaleControls()
     applyLayout()
+    if UI.astralApplied then UI.astralApplied(commit) end
     if commit then say("Layout saved for "..UnitName("player")..".") end
 end
 -- Capture only while the temporary binding overlay is visible. The draft
@@ -279,7 +363,7 @@ do
         head:SetMovable(true);head:SetClampedToScreen(true);head:RegisterForDrag("LeftButton")
         head:SetScript("OnDragStart",function(self) self:StartMoving() end)
         head:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
-        fill(head,.025,.048,.077,.98)
+        UI.chromeFill(head,"header")
         rect(head,0,0,458,2,.28,.84,.83)
         text(head,10,6,438,"CENTER"):SetText(shared.mint.."QUICK BIND   |rHover a slot and press a key")
         q.status=text(head,6,27,446,"CENTER")
@@ -457,8 +541,7 @@ function UI.setLock(unlock)
 end
 function UI.toggle(start)
     if not shared.db then return end
-    if UI.saved then shared.close(false);return end
-    if locked() then say("Open settings after combat.");return end
+    if UI.saved or UI.combatDraft then shared.close(false);return end
     if shared.shaman then learnedTotems() end
     if UI.meterMenu then UI.meterMenu:Hide() end
     if UI.inventoryMenu then UI.inventoryMenu:Hide() end
@@ -468,6 +551,20 @@ function UI.toggle(start)
     if not shared.edit then buildEditor() end
     if UI.unlocked then UI.setLock(false) end
     if EchoLedgerDungeons then EchoLedgerDungeons:Hide() end
+    if locked() then
+        local live=shared.db
+        local q=UI.queuedLayout
+        local base=values(live)
+        local view=copy(base)
+        if q then mergeEdits(view,q.base,q.view) end
+        UI.combatDraft={base=base,view=setmetatable(view,{__index=live})}
+        UI.undo={};UI.slots=copy(q and q.slots or live.layoutSlots or {})
+        UI.presets=copy(q and q.presets or live.namedPresets or {})
+        UI.classDraft=q and copy(q.parts) or nil
+        UI.presetIndex=1;UI.scope=1;UI.styleIndex=1;UI.scrollRequest=0
+        shared.section=start or "Home"
+        shared.edit:Show();shared.render();return
+    end
     UI.saved=shared.db;UI.undo={};UI.slots=copy(shared.db.layoutSlots or {});UI.scrollRequest=0;UI.sample=false
     UI.presets=copy(shared.db.namedPresets or {});UI.presetIndex=1;UI.scope=1;UI.styleIndex=1
     shared.db=setmetatable(snapshot(UI.saved),{__index=UI.saved})
@@ -477,7 +574,8 @@ function UI.toggle(start)
     shared.edit:Show();applyLayout();shared.render()
 end
 function UI.openLife()
-    if not shared.db or locked() then say("Open Life bar outside combat.");return end
+    if not shared.db then return end
+    if locked() then UI.openPage("Life bar");return end
     UI.openPage("Life bar")
     if not valid() then return end
     local c=shared.db.hud.life
@@ -487,16 +585,14 @@ function UI.openLife()
     end) end
 end
 function UI.openPage(name)
-    if not UI.saved then UI.toggle(name)
+    if not UI.saved and not UI.combatDraft then UI.toggle(name)
     else shared.section=name;UI.scrollRequest=0;shared.render() end
 end
 function UI.openGroups()
-    if not UI.saved then UI.toggle() end
-    if UI.saved then shared.section="Party & raid";UI.groupKey="party";UI.scrollRequest=0;shared.render() end
+    UI.groupKey="party";UI.openPage("Party & raid")
 end
 function UI.openPresets()
-    if not UI.saved then UI.toggle() end
-    if UI.saved then shared.section="Presets";UI.scrollRequest=0;shared.render() end
+    UI.openPage("Presets")
 end
 
 shared.syncMoves=syncMoves

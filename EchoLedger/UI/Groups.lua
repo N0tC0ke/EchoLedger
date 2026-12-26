@@ -46,7 +46,7 @@ do
         if ok then return a,b,c,d,e,g,h,i,j,k,l,m,n end
     end
     function UI.nativeFinder()
-        if locked() then say("Open the dungeon finder after combat.");return end
+        if locked() then UI.toggleDungeons();return end
         if LFDParentFrame and LFDParentFrame:IsShown() then return end
         if ToggleLFDParentFrame and pcall(ToggleLFDParentFrame) then return end
         if LFDMicroButton and LFDMicroButton.Click and pcall(LFDMicroButton.Click,LFDMicroButton) then return end
@@ -172,12 +172,12 @@ do
             f:StopMovingOrSizing();pos(f)
             if not locked() then UI.dockDrop(f,f.cfg);place(f);UI.followDocks() end
         end)
-        fill(f,.026,.043,.066,.98);rect(f,0,0,404,28,.065,.105,.15);rect(f,0,27,404,1,.28,.8,.71)
+        UI.chromeFill(f,"panel");UI.chromeBand(f,0,"header");rect(f,0,27,404,1,.28,.8,.71)
         text(f,9,5,72,nil,"GameFontNormal"):SetText(shared.mint.."DUNGEONS")
         f.group=text(f,82,5,65)
         f.status=text(f,12,35,290);f.roles=text(f,286,35,106,"RIGHT");f.info=text(f,12,56,380)
         local function btn(parent,x,y,w,label,fn,tip)
-            local b=button(parent,x,y,w,fn);fill(b,.07,.124,.18,1);caption(b,label,tip or label);return b
+            local b=button(parent,x,y,w,fn);UI.chromeFill(b,"control");caption(b,label,tip or label);return b
         end
         local function finderMode(mode)
             if locked() then say("Change finder mode after combat.");return end
@@ -220,7 +220,7 @@ do
         end
         local q=CreateFrame("EditBox",nil,body);f.search=q
         q:SetPoint("TOPLEFT",10,-31);q:SetSize(255,22);q:SetAutoFocus(false);q:SetMaxLetters(42)
-        q:SetFontObject(GameFontHighlight);q:SetTextInsets(7,6,0,0);fill(q,.059,.089,.125)
+        q:SetFontObject(GameFontHighlight);q:SetTextInsets(7,6,0,0);UI.chromeFill(q,"field")
         local hint=text(q,7,2,235);hint:SetText(muted.."Search by name or type")
         q:SetScript("OnTextChanged",function() show(hint,(q:GetText() or "")=="");f.page=1;renderList(f) end)
         q:SetScript("OnEscapePressed",function() q:SetText("");q:ClearFocus() end)
@@ -277,7 +277,7 @@ local function command(f,x,y,w,label,fn,tip)
         if UI.saved or UI.unlocked then return end
         fn(mouse)
     end)
-    fill(b,.065,.115,.16,.98);caption(b,label,tip or label)
+    UI.chromeFill(b,"control");caption(b,label,tip or label)
     table.insert(f.controls,b)
     return b
 end
@@ -530,7 +530,8 @@ function UI.groupLayout(f,c)
     local depth=math.ceil(#f.cells/n)*(h+g)-g
     f:SetSize(span,depth)
     f.skin.cfg=c;f.skin:SetSize(span,depth);f.paintedCount=nil
-    local br,bg,bb=UI.grade(shared.db.hud,.03,.047,.072)
+    local base=UI.chromeColor("panel")
+    local br,bg,bb=UI.grade(shared.db.hud,base[1],base[2],base[3])
     f.skin.bg:SetTexture(br,bg,bb,UI.minimal(c) and .14 or shared.db.hud.opacity/100)
     trim(f.skin)
     local editMode=UI.saved or UI.unlocked
@@ -610,10 +611,10 @@ local function paint(row,c,i,demo,raid)
         elseif UnitIsPartyLeader and UnitIsPartyLeader(u) then tag="*" end
     end
     local tint=c.classColor and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
-    if status then row.hp:SetTexture(.18,.19,.22,.85)
-    elseif pct*100<=c.low then row.hp:SetTexture(.76,.12,.12,.95)
-    elseif tint then row.hp:SetTexture(tint.r*.68,tint.g*.68,tint.b*.68,.95)
-    else row.hp:SetTexture(.04,.44,.33,.96) end
+    if status then UI.paint(row.hp,.18,.19,.22,.85)
+    elseif pct*100<=c.low then UI.paint(row.hp,.76,.12,.12,.95)
+    elseif tint then UI.paint(row.hp,tint.r*.68,tint.g*.68,tint.b*.68,.95)
+    else UI.paint(row.hp,.04,.44,.33,.96) end
     row.hp:SetWidth(math.max(1,row.span*(status and 1 or pct)))
     row.name:SetText((c.tags and tag or "")..name)
     local current=number(hp)
@@ -634,14 +635,14 @@ local function paint(row,c,i,demo,raid)
         row.mp:SetWidth(math.max(1,row.span*clamp(value/mp,0,1)))
         if not raid then
             local res=resources[kind] or generic
-            row.mp:SetTexture(res[2],res[3],res[4],1)
+            UI.paint(row.mp,res[2],res[3],res[4],1)
             if c.resourceText then
                 local label=value.." / "..mp
                 row.powerText:SetText((row.span>=(#label+#res[1]+2)*c.fontSize*.62 and res[1].."  " or "")..label)
             end
-        elseif kind==3 then row.mp:SetTexture(1,.82,.16,1)
-        elseif kind==1 then row.mp:SetTexture(.95,.25,.16,1)
-        else row.mp:SetTexture(.17,.57,1,1) end
+        elseif kind==3 then UI.paint(row.mp,1,.82,.16,1)
+        elseif kind==1 then UI.paint(row.mp,.95,.25,.16,1)
+        else UI.paint(row.mp,.17,.57,1,1) end
     end
 end
 function UI.drawGroup(f)

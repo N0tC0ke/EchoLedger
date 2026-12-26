@@ -1,3 +1,32 @@
+# Echo Ledger 2.2.0 — Astral Atlas
+
+**Download [EchoLedger.zip](https://github.com/N0tC0ke/EchoLedger/releases/download/v2.2.0/EchoLedger.zip)** for Project Ebonhold. Exit WoW, extract the `EchoLedger` folder into `Interface\AddOns`, then restart the client. Keep your saved settings and any optional fonts. A full restart loads the new modules and textures.
+
+## Maps and boss guidance
+
+- Press **M** or click the minimap to open the atlas. Scroll to zoom at your pointer. Shift-click to drop a pin and right-click to clear it.
+- Search for flight masters, waystones, dungeon entrances, bosses and NPCs you've seen. Pick a result for directions.
+- Follow dungeon and raid routes on both maps. Confirmed kills clear the arrow, hide the boss marker and cross out the tracker row. You can still hover for loot. With automatic guidance enabled, Ledger looks for the next living boss.
+- Toggle flight masters and instance entrances separately. Dalaran's Violet Hold marker stays on the city floor.
+
+Some raid rooms are estimates. Outdoor breadcrumbs show a bearing and can point through obstacles.
+
+## Astral and HUD customization
+
+- Open **`/ledger astral`** for portal tracking, tome sources, Echo comparisons, wishlist progress, survival counters and anvil costs. Available data depends on the server's EbonAPI services.
+- Try ten themes with adjustable animations, live previews and an option to restore your original styling.
+- Give priority buffs and debuffs individual sizes, colors, glows and timers. Search live effects, recent sightings and your spellbook.
+- Customize enemy rank icons and health colors. Hover a meter skill to inspect its spell description and recorded totals.
+
+## Inventory, combat and performance
+
+- Customize the inventory tab bar and filter Echo tomes by discovery status. Right-click uses, equips, opens or sells items. Middle-click opens item options when available.
+- Edit all three shaman Calls with a compact totem picker. Queue layout and totem changes during combat for application afterward.
+- Reduced repeated inventory, meter and nameplate work. Added regression checks for frame reuse, theme animations, navigation and combat updates.
+- Included the modular HUD, contributor documentation and optional weather controls from 2.1.1 and 2.1.2. Weather controls cannot suppress every server event.
+
+[Source code for v2.2.0](https://github.com/N0tC0ke/EchoLedger/tree/v2.2.0) · [Full change history](https://github.com/N0tC0ke/EchoLedger/compare/v2.1.0...v2.2.0)
+
 # Echo Ledger 2.1.2
 
 - Restored native right-click to use, equip, open and sell items. Middle-click opens favorites and deletion outside combat and trading windows. Merchant protection still applies.

@@ -52,7 +52,7 @@ function UI.cash(copper,room)
 end
 local function bagButton(parent,x,y,w,label,fn,right)
     local b=button(parent,x,y,w,fn,right)
-    b.bg=fill(b,.075,.122,.18,.99)
+    b.bg=UI.chromeFill(b,"control")
     caption(b,label,label)
     return b
 end
@@ -267,6 +267,7 @@ local function itemHover(b)
     GameTooltip:SetBagItem(b.bag,b.slot)
     if GameTooltip.AddLine then
         if b.affix then UI.affixHint(b) end
+        if b.protectedAffix then GameTooltip:AddLine("Affix protected   /   Review in Astral",1,.77,.39) end
         if b.protectedBoe then GameTooltip:AddLine(b.binding=="pending" and "Checking item binding" or "BoE vendor protection",.38,1,.65) end
         if b.context then GameTooltip:AddLine("Middle-click for item actions",.55,.88,1) end
         if b.favorite then GameTooltip:AddLine("Pinned  /  "..b.pinSource,.98,.79,.32) end
@@ -323,12 +324,15 @@ function UI.trackLoot()
 end
 local function pinClick(self,mouse,quick)
     local slot=self.slotButton
+    if not quick and not bags.pinning and slot.protectedAffix then
+        say("Affix protected. Review /ledger anvil before selling.");return
+    end
     if not quick and not bags.pinning and slot.protectedBoe then
         say(slot.binding=="pending" and "Waiting for binding data." or "BoE protected. Change Protect BoE in Inventory settings to sell.")
         return
     end
     if mouse=="RightButton" then return end
-    if not quick and not bags.pinning then say("Favorite protected. Use Pins to unmark it first.");return end
+    if not quick and not bags.pinning then say("Favorite protected. Use /ledger pins to unmark it first.");return end
     local id=slot.itemID
     if not id then say("Waiting for item data.");return end
     local liveID=GetContainerItemID and GetContainerItemID(slot.bag,slot.slot)
@@ -362,7 +366,7 @@ do
         local p=CreateFrame("Frame","EchoLedgerItemMenu",bags)
         bags.itemMenu=p;p:SetSize(228,147);p:EnableMouse(true);p:SetClampedToScreen(true)
         p:SetFrameStrata("DIALOG");p:SetFrameLevel(bags:GetFrameLevel()+48)
-        fill(p,.017,.031,.052,1);rect(p,0,0,228,2,.29,.85,.76)
+        UI.chromeFill(p,"panel");UI.chromeBand(p,0,"accent")
         if UISpecialFrames then table.insert(UISpecialFrames,"EchoLedgerItemMenu") end
         p.name=text(p,10,7,179);p.note=text(p,10,29,208)
         if p.name.SetWordWrap then p.name:SetWordWrap(false) end
@@ -382,7 +386,7 @@ do
         text(host,29,3,179,"CENTER"):SetText(shared.mint.."Right-click to use")
         if use.HookScript then use:HookScript("PostClick",function() p:Hide() end) end
         p.delete=bagButton(p,8,110,212,"Delete",function()
-            if not valid(p) or p.slot.favorite or not shared.db.hud.inventory.allowDelete then p:Hide();return end
+            if not valid(p) or p.slot.favorite or p.slot.protectedAffix or not shared.db.hud.inventory.allowDelete then p:Hide();return end
             if not p.confirm then
                 p.confirm=true;p.host:Hide();p.favorite:Hide()
                 p.note:SetText(gold.."Delete this stack? x"..p.count)
@@ -401,6 +405,10 @@ do
             end
             if DeleteCursorItem then DeleteCursorItem()
             else say("Drop the item outside the bag to finish deleting it.") end
+        end)
+        p.quote=bagButton(p,8,141,212,"Anvil preview",function()
+            local slot=p.slot
+            if valid(p) then p:Hide();UI.openAstral("anvil",slot.bag,slot.slot) end
         end)
         p.cancel=bagButton(p,8,110,212,"Cancel",function() p:Hide() end)
         return p
@@ -423,8 +431,14 @@ do
         end
         p.note:SetText(muted.."In view  x"..count.."   #"..b.itemID)
         caption(p.favorite,b.favorite and gold.."Unfavorite all copies" or shared.mint.."Favorite all copies","Same item ID, including future pickups")
-        local canDelete=shared.db.hud.inventory.allowDelete and not b.favorite
+        local canDelete=shared.db.hud.inventory.allowDelete and not b.favorite and not b.protectedAffix
         show(p.delete,canDelete);p:SetHeight(canDelete and 141 or 111)
+        local quote=EbonAPI and UI.openAstral and UI.field.options(true).shortcut~=false and (b.affix or b.protectedAffix or (GetItemInfo and select(3,GetItemInfo(b.link))==5))
+        show(p.quote,quote)
+        if quote then
+            p.quote:ClearAllPoints();p.quote:SetPoint("TOPLEFT",8,canDelete and -141 or -110)
+            p:SetHeight(canDelete and 172 or 141)
+        end
         p.delete:ClearAllPoints();p.delete:SetPoint("TOPLEFT",8,-110)
         caption(p.delete,"|cffff8778Delete stack  x"..b.count,"Delete this stack")
         p:ClearAllPoints();p:SetPoint("TOPLEFT",b,"TOPRIGHT",5,0);p:Show()
@@ -447,7 +461,7 @@ local function makeItem(parent,bag,index)
     if rim then rim:Hide() end
     -- The parent stores the bag ID used by WoW’s item click handlers.
     b.base=fill(b,.05,.08,.115,1)
-    b.icon=rect(b,1,1,35,35,1,1,1);b.icon:SetDrawLayer("ARTWORK")
+    b.icon=rect(b,1,1,35,35,1,1,1);b.icon:SetDrawLayer("ARTWORK");UI.skinIcon(b,b.icon)
     if b.icon.SetTexCoord then b.icon:SetTexCoord(.055,.945,.055,.945) end
     b.stack=text(b,0,0,35,"RIGHT","GameFontNormal")
     b.stack:ClearAllPoints();b.stack:SetPoint("BOTTOMRIGHT",-1,1)
@@ -700,7 +714,25 @@ local function inventoryFrame()
     if UISpecialFrames then table.insert(UISpecialFrames,"EchoLedgerInventory") end
     return f
 end
-local bagTabs={"Main","Gear","Use","Quest","Other","Slots","Fav","Pins","Affix","AH"}
+local bagTabs={"Main","Gear","Use","Quest","Other","Slots","Fav","Affix","AH","Tomes"}
+UI.bagTabNames=bagTabs
+UI.tomeFilters={"All","Read","Unread","Unknown"}
+function UI.bagOrder(c)
+    local s=c.tabOrder
+    if type(s)~="string" or #s~=10 then return "128A345679" end
+    for i=1,10 do if not s:find(("%X"):format(i),1,true) then return "128A345679" end end
+    return s
+end
+local function tomeState(id,label)
+    local read=UI.field and UI.field.read
+    local spell=read and id and read("EchoCatalog","TomeEcho",id)
+    if spell then
+        local state=read("State","GetEchoDiscovery",spell)
+        if state and state.discovered~=nil then return state.discovered and 2 or 3 end
+        return 4
+    end
+    if label and label:lower():match("^tome of ") then return 4 end
+end
 -- The organizer has no container actions. Its rows refer to real slots only
 -- for tooltips and for validating the saved item ID when a rule is changed.
 do
@@ -715,7 +747,7 @@ local function buildPins(f)
     f.pins=p;p.rows={};p.groups={};p.states={};p.category=1;p.state=1;p.query="";p.page=1
     p:SetFrameStrata("DIALOG");p:SetFrameLevel(f:GetFrameLevel()+32)
     p:SetPoint("CENTER",f,"CENTER");p:SetClampedToScreen(true);p:EnableMouse(true)
-    fill(p,.019,.032,.055,1)
+    UI.chromeFill(p,"panel")
     p.edge=rect(p,0,0,560,2,.34,.82,.74)
     p.title=text(p,14,10,415,"LEFT","GameFontNormal")
     p.done=bagButton(p,12,8,72,"Done",function()
@@ -725,7 +757,7 @@ local function buildPins(f)
     search:SetAutoFocus(false);search:SetFontObject(GameFontHighlight)
     search:SetTextInsets(10,6,0,0);search:SetMaxLetters(80)
     search:SetPoint("TOPLEFT",14,-39);search:SetSize(476,27)
-    fill(search,.054,.096,.145,1)
+    UI.chromeFill(search,"field")
     p.hint=text(search,10,4,375);p.hint:SetText(muted.."Search item name, type or item ID")
     local function filter()
         p.query=(search:GetText() or ""):lower():match("^%s*(.-)%s*$")
@@ -820,8 +852,8 @@ function UI.drawPins(f)
         return a.slot.search<b.slot.search
     end)
     p.title:SetText(accent[2].."FAVORITES  |r"..gold..pinned.." / "..total.." pinned|r  "..muted..(f.bag==-1 and "All bags" or f.bag<0 and "Keys" or "Bag "..f.bag))
-    for i,b in ipairs(p.groups) do b.bg:SetTexture(.06,i==p.category and .28 or .11,i==p.category and .35 or .17,1) end
-    for i,b in ipairs(p.states) do b.bg:SetTexture(.06,i==p.state and .28 or .11,i==p.state and .35 or .17,1) end
+    for i,b in ipairs(p.groups) do UI.chrome(b.bg,i==p.category and "selected" or "control") end
+    for i,b in ipairs(p.states) do UI.chrome(b.bg,i==p.state and "selected" or "control") end
     p.pages=math.max(1,math.ceil(#list/n));p.page=clamp(p.page,1,p.pages)
     p.pageText:SetText(#list.." items    "..muted.."Page "..p.page.." / "..p.pages)
     show(p.empty,#list==0);show(p.prev,p.page>1);show(p.next,p.page<p.pages)
@@ -848,29 +880,36 @@ local function bagGrid(f,v,c,color)
     local inset=30
     local merchant=UI.merchant or (MerchantFrame and MerchantFrame:IsShown())
     local width,height=grid:GetWidth(),grid:GetHeight()-inset
-    if width<180 or height<42 then resetGrid(v,grid);return end
+    -- A resize can briefly leave no room for even one row.
+    if width<180 or height<42 then
+        v.signature=nil
+        if v.tabs then v.tabs:Hide();v.pager:Hide() end
+        for _,tile in ipairs(v.tiles) do tile:Hide() end
+        for _,slot in pairs(grid.items) do slot:Hide() end
+        return
+    end
     if not v.tabs then
         local tabs=CreateFrame("Frame",nil,f)
-        v.tabs=tabs;v.filter=1
+        v.tabs=tabs;v.filter=v.filter or c.tabFirst
         tabs:SetPoint("TOPLEFT",grid,"TOPLEFT",0,0);tabs:SetHeight(25)
         tabs:SetFrameLevel(f:GetFrameLevel()+9)
         for i,name in ipairs(bagTabs) do
-            local b=button(tabs,0,0,52,function()
-                if i==8 then
-                    f.pinning=not f.pinning
-                    if f.pinning then
-                        f.search:ClearFocus()
-                        if f.filter==7 then f.filter=1 end
-                        if f.pins then f.pins.page=1 end
-                    elseif f.pins then f.pins.search:ClearFocus() end
-                else f.pinning=false;v.filter=i end
+            local b=button(tabs,0,0,52,function(_,mouse)
+                if i==10 and mouse=="RightButton" then
+                    local config=shared.db.hud.inventory
+                    config.tomeFilter=config.tomeFilter%4+1
+                end
+                f.pinning=false;v.filter=i
                 v.page=1;UI.refreshBags()
             end)
             tabs[i]=b;b.bg=fill(b,.05,.09,.13,1)
+            if i==10 then b:RegisterForClicks("LeftButtonUp","RightButtonUp") end
+            b.rule=b:CreateTexture(nil,"ARTWORK")
+            b.rule:SetPoint("BOTTOMLEFT");b.rule:SetPoint("BOTTOMRIGHT");b.rule:SetHeight(2)
         end
         local pager=CreateFrame("Frame",nil,f)
         v.pager=pager;pager:SetFrameLevel(f:GetFrameLevel()+9);pager:SetHeight(24)
-        fill(pager,.045,.086,.125,.99)
+        UI.chromeFill(pager,"header")
         local function turn(d)
             if not v.pages then return end
             v.page=(v.page-1+d)%v.pages+1;UI.refreshBags()
@@ -886,26 +925,59 @@ local function bagGrid(f,v,c,color)
         v.none:SetText(muted.."No matching items")
     end
     local tabs=v.tabs;tabs:Show();tabs:SetWidth(width)
-    if (v.filter==10 and not c.ahTab) or not c.grid and v.filter~=7 and v.filter~=9 and v.filter~=10 then v.filter=1 end
-    local size=math.floor(width/((c.grid and 9 or 4)+(c.ahTab and 1 or 0)))
+    local order=UI.bagOrder(c)
+    local positions,count={},0
+    for pos=1,#order do
+        local i=tonumber(order:sub(pos,pos),16)
+        if not c.tabHidden[i] and (c.grid or i==1 or i>=7) and (i~=9 or c.ahTab) then
+            count=count+1;positions[i]=count
+        end
+    end
+    if count==0 then count=1;positions[1]=1 end
+    if not positions[v.filter] then
+        v.filter=positions[1] and 1 or nil
+        if not v.filter then for i,n in pairs(positions) do if n==1 then v.filter=i end end end
+        v.page=1
+    end
+    local maxRows=math.max(1,math.floor((height-42)/26)+1)
+    local across=math.max(math.ceil(count/maxRows),math.floor(width/c.tabWidth))
+    local lines=math.ceil(count/across)
+    across=math.ceil(count/lines)
+    local size=math.floor(width/across)
+    local added=(lines-1)*26
+    height=height-added;inset=inset+added;tabs:SetHeight(inset-5)
+    v.none:ClearAllPoints();v.none:SetPoint("TOPLEFT",0,-inset-12)
     for i,name in ipairs(bagTabs) do
-        local b=tabs[i];local active=f.pinning and i==8 or not f.pinning and i==v.filter
-        local position=i==10 and (c.grid and 10 or 5) or c.grid and (i==9 and 3 or i>2 and i+1 or i)
-            or i==1 and 1 or i==9 and 2 or i==7 and 3 or 4
-        b:ClearAllPoints();b:SetPoint("TOPLEFT",(position-1)*size,0)
-        show(b,i~=10 and (c.grid or i==1 or i>=7) or i==10 and c.ahTab)
-        b:SetWidth(size-2);b.label:SetWidth(size-2)
-        b.bg:SetTexture(.05,active and .21 or .09,active and .28 or .13,1)
-        local label=i==8 and f.pinning and "Done" or i==9 and size<48 and "Aff" or name
-        caption(b,(active and color[2] or muted)..label,i==7 and "Favorites" or label,
-            i==10 and "Potential auction gear. Check eligibility at the auction house."
-            or i==9 and "Affixed items hidden from Main. Pinned items stay in Fav."
-            or i==8 and "Open the favorites organizer. Search and pin individual items."
+        local b=tabs[i];local active=not f.pinning and i==v.filter
+        local position=(positions[i] or 1)-1
+        b:ClearAllPoints();b:SetPoint("TOPLEFT",(position%across)*size,-math.floor(position/across)*26)
+        show(b,positions[i]~=nil)
+        b:SetWidth(size-c.tabGap);b.label:SetWidth(size-c.tabGap)
+        local tint=palette[(c.tabTint[i] or 1)-1] or color
+        local shade=active and c.tabStyle==1 and .3 or .1
+        b.bg:SetTexture(tint[3]*shade,tint[4]*shade,tint[5]*shade,c.tabStyle==3 and 0 or 1)
+        show(b.rule,active and c.tabStyle==2)
+        b.rule:SetTexture(tint[3],tint[4],tint[5],1)
+        local label=i==10 and c.tomeFilter>1 and UI.tomeFilters[c.tomeFilter] or name
+        if c.tabCompact[i] or size-c.tabGap<45 then label=label:sub(1,3) end
+        if size-c.tabGap<29 then label=label:sub(1,1) end
+        b.ink=(active or c.tabTint[i] and c.tabTint[i]>1) and tint[2] or muted
+        b.short=label
+        caption(b,b.ink..label,i==7 and "Favorites" or name,
+            i==10 and "Right-click to cycle All, Read, Unread and Unknown. Based on Echo discovery."
+            or i==9 and "Potential auction gear. Check eligibility at the auction house."
+            or i==8 and "Affixed items hidden from Main. Pinned items stay in Fav."
             or i==7 and "Pinned items are protected at merchants."
             or i==6 and "Real bag order, including empty slots" or "Filter the item grid")
     end
     local favorites=0
-    local rows,signature={}, {width,height,c.gap,v.filter,c.size,c.columns,c.order,c.view,c.itemStyle,c.skin,c.accent,shared.db.hud.accent,
+    -- Only share link metadata for this pass. Quest flags, binding and
+    -- merchant protection are properties of the individual physical slot.
+    local links,rows={},{}
+    local previous=v.gridPass or 0
+    v.gridPass=previous+1
+    local changed=false
+    local signature={width,height,c.gap,v.filter,c.size,c.columns,c.order,c.view,c.itemStyle,c.skin,c.accent,shared.db.hud.accent,
         tostring(c.emptySlots),tostring(c.quality),tostring(c.levels),tostring(c.match),v.page or 1}
     for _,slot in pairs(grid.items) do
         local bag=slot:GetBag()
@@ -915,7 +987,19 @@ local function bagGrid(f,v,c,color)
             local loading=false
             slot.pinLabel=nil;slot.subtype=nil
             if link then
-                local label,_,quality,ilvl,_,kind,subtype,_,equip=GetItemInfo(link)
+                local info=links[link]
+                if not info then
+                    info=slot.ledgerInfo or {}
+                    slot.ledgerInfo=info
+                    local label,_,quality,ilvl,_,kind,subtype,_,equip=GetItemInfo(link)
+                    info.label,info.quality,info.ilvl=label,quality,ilvl
+                    info.affixGuard=nil
+                    info.tome=tomeState(slot.itemID,label)
+                    info.kind,info.subtype,info.equip=kind,subtype,equip
+                    links[link]=info
+                end
+                local label,quality,ilvl=info.label,info.quality,info.ilvl
+                local kind,subtype,equip=info.kind,info.subtype,info.equip
                 loading=not label or not slot.itemID
                 if kind and kind~="" and subtype and subtype~="" then
                     slot.subtype=subtype
@@ -947,26 +1031,43 @@ local function bagGrid(f,v,c,color)
             UI.itemBinding(slot,c,group,q,loading)
             UI.itemClicks(slot,c)
             slot.protectedBoe=merchant and c.protectBoe and (slot.binding=="boe" or slot.binding=="pending")
-            show(slot.guard,link and (f.pinning or merchant and (slot.favorite or loading or slot.protectedBoe)))
-            local visible=v.filter==6 or group==v.filter or (v.filter==9 and slot.affix~=nil)
+            local metadata=link and links[link]
+            if metadata and metadata.affixGuard==nil then
+                metadata.affixGuard=UI.protectAffix and UI.protectAffix(link,slot.affixState) or false
+            end
+            slot.protectedAffix=metadata and metadata.affixGuard
+            show(slot.guard,link and (f.pinning or merchant and (slot.favorite or loading or slot.protectedBoe or slot.protectedAffix)))
+            local visible=v.filter==6 or group==v.filter or (v.filter==8 and slot.affix~=nil)
                 or (v.filter==1 and not slot.affix and (group~=6 or c.emptySlots))
-            if v.filter==10 then visible=slot.auction and (not slot.favorite or c.ahPinned)
+            slot.tome=metadata and metadata.tome
+            if v.filter==10 then
+                visible=slot.tome and (c.tomeFilter==1 or c.tomeFilter==slot.tome) and not slot.favorite
+            elseif slot.tome and positions[10] and c.separateTomes and v.filter<=5 then visible=false
+            elseif v.filter==9 then visible=slot.auction and (not slot.favorite or c.ahPinned)
             elseif v.filter==7 then visible=slot.favorite
             elseif slot.favorite and v.filter~=6 then visible=false end
             if visible and c.match and slot.MatchesSearch and not slot:MatchesSearch() then visible=false end
             slot:SetAlpha((c.match or slot:MatchesSearch()) and 1 or .28)
-            signature[#signature+1]=id.."/"..group.."/"..q.."/"..name.."/"..level.."/"..rank..(visible and "+" or "-")
-            if visible then rows[#rows+1]={b=slot,id=id,rank=rank,group=group,q=q,name=name,level=level}
+            if visible then
+                local row=slot.ledgerRow
+                if not row then row={b=slot,id=id};slot.ledgerRow=row end
+                if row.pass~=previous or row.group~=group or row.q~=q or row.rank~=rank
+                    or row.name~=name or row.level~=level or row.subtype~=slot.subtype then
+                    changed=true
+                    row.rank,row.group,row.q,row.name,row.level,row.subtype=rank,group,q,name,level,slot.subtype
+                end
+                row.pass=v.gridPass
+                rows[#rows+1]=row
             elseif slot:IsShown() then slot:Hide() end
         end
     end
-    local favLabel=size>=62 and ("Fav "..favorites) or "Fav"
-    caption(tabs[7],(v.filter==7 and color[2] or gold)..favLabel,"Favorites",
-        favorites.." pinned stacks in these bags. Use Pins to edit.")
-    v.none:SetText(muted..(v.filter==7 and f.query=="" and "No favorites here. Use Pins to add items." or "No matching items"))
+    local favLabel=tabs[7].short..(size>=70 and not c.tabCompact[7] and (" "..favorites) or "")
+    caption(tabs[7],tabs[7].ink..favLabel,"Favorites",
+        favorites.." pinned stacks in these bags. Use /ledger pins to edit.")
+    v.none:SetText(muted..(v.filter==7 and f.query=="" and "No favorites here. Use /ledger pins to add items." or "No matching items"))
     local stamp=table.concat(signature,":")
-    if v.signature==stamp then return end
-    v.signature=stamp
+    if not changed and v.signature==stamp and v.gridCount==#rows then return end
+    v.signature=stamp;v.gridCount=#rows
     for _,tile in ipairs(v.tiles) do tile:Hide() end
     show(v.none,#rows==0);v.none:SetWidth(width)
     table.sort(rows,function(a,b)
@@ -1119,10 +1220,12 @@ local function paintInventory()
         f:SetSize(width,height);f.cfg={x=c.x,y=c.y,scale=scale};place(f)
     end
     local color=palette[c.accent-1] or palette[shared.db.hud.accent]
-    local bg=({{.021,.034,.054},{.062,.026,.097},{.016,.068,.064},{.035,.035,.038},{.085,.045,.02},{.02,.067,.095},{.095,.019,.036}})[c.skin]
+    local bg=({UI.chromeColor("panel"),{.062,.026,.097},{.016,.068,.064},{.035,.035,.038},{.085,.045,.02},{.02,.067,.095},{.095,.019,.036}})[c.skin]
     f.bg:SetTexture(bg[1],bg[2],bg[3],c.opacity/100)
     UI.surface(f,"inventory")
-    f.band:SetTexture(bg[1]+.035,bg[2]+.045,bg[3]+.055,.99)
+    if not UI.skinTexture(f.band,"header",UI.themePanels,.99) then
+        f.band:SetTexture(bg[1]+.035,bg[2]+.045,bg[3]+.055,.99)
+    end
     f.band:SetWidth(width);f.rule:SetWidth(width);f.rule:SetTexture(color[3],color[4],color[5],.95)
     local free,total=capacity()
     f.label:SetWidth(width-289)
@@ -1140,7 +1243,7 @@ local function paintInventory()
     UI.refreshBagMoney()
     for i,b in ipairs(f.filters) do
         local active=f.bag==(i==7 and (KEYRING_CONTAINER or -2) or i-2)
-        b.bg:SetTexture(active and .12 or .05,active and .26 or .09,active and .33 or .13,1)
+        UI.chrome(b.bg,active and "selected" or "control")
     end
     readContents(f,c)
     f.affixMap=ExtractionService and ExtractionService.affixByEnchant
@@ -1177,7 +1280,7 @@ function UI.toggleBags(bag,force)
     UI.bagAttempts=0;UI.bagRetry=nil
     bags=bags or inventoryFrame()
     local sortOnOpen=not bags:IsShown() and bag==-1 and not force and shared.db.hud.inventory.autoSort
-    bags.bag=bag;bags.filter=1;bags.page=1;bags.signature=nil;bags.pinning=false
+    bags.bag=bag;bags.filter=shared.db.hud.inventory.tabFirst;bags.page=1;bags.signature=nil;bags.pinning=false
     bags.search:SetText("");bags:Show()
     if sortOnOpen then UI.sortBags(true) end
     UI.refreshBags()
@@ -1218,6 +1321,26 @@ end
 function UI.alignDroppedMenu()
     if shared.db.hud.shortcuts.align and not locked() then menu(true) end
 end
+-- Hide the competing carried-bag frame in the same render pass. Never intercept a bank.
+local watched=setmetatable({},{__mode="k"})
+local function redirectBag(other)
+    if not shared.db or not shared.db.hud.inventory.enabled or not GetContainerItemInfo
+        or other.isBank or not other.itemFrame or not other:IsShown() then return end
+    if HideUIPanel then HideUIPanel(other) else other:Hide() end
+    if not bags or not bags:IsShown() then UI.toggleBags(-1,true) end
+end
+function UI.watchVendorBags()
+    if not shared.db.hud.inventory.enabled or not GetContainerItemInfo then return end
+    for i=1,2 do
+        local other=_G["DragonUI_BagsterFrame"..i]
+        if other then
+            if not watched[other] and other.HookScript then
+                other:HookScript("OnShow",redirectBag);watched[other]=true
+            end
+            redirectBag(other)
+        end
+    end
+end
 function UI.updateExtras(force)
     if locked() then UI.pending=true;return end
     local ok,err=pcall(menu,force)
@@ -1226,11 +1349,17 @@ function UI.updateExtras(force)
         for _,tile in pairs(tiles) do tile:Hide();tile.hit:Hide() end
         report("Menu buttons",err)
     end
-    if tiles[12] then local free=capacity();tiles[12].count:SetText(gold..free) end
+    local bag=tiles[12]
+    if bag and bag:IsShown() and bag.count:IsShown() and (force or UI.spaceDirty or bag.lastFree==nil) then
+        UI.spaceDirty=nil
+        local free=capacity()
+        if free~=bag.lastFree then bag.count:SetText(gold..free);bag.lastFree=free end
+    end
     local enabled=shared.db.hud.inventory.enabled
     if force or UI.rebindBags then
         UI.rebindBags=false
         local custom=shared.db.customWindows==true and UI.menuActive and not UI.saved
+        UI.bindZoneMap()
         UI.bindPaper(custom)
         UI.bindRecords(UI.menuActive and not UI.saved)
         UI.bindBook(custom)
@@ -1238,17 +1367,7 @@ function UI.updateExtras(force)
         local bound,problem=pcall(bindBags,enabled)
         if not bound then report("Bag shortcuts",problem) end
     end
-    if enabled and GetContainerItemInfo then
-        -- Other addons can auto-open their inventory at merchants or banks.
-        -- Never borrow their frames, children or layout. Leave bank windows alone.
-        for i=1,2 do
-            local other=_G["DragonUI_BagsterFrame"..i]
-            if other and not other.isBank and other.itemFrame and other:IsShown() then
-                if HideUIPanel then HideUIPanel(other) else other:Hide() end
-                if not bags or not bags:IsShown() then UI.toggleBags(-1,true) end
-            end
-        end
-    end
+    if enabled then UI.watchVendorBags() end
     if force then UI.refreshBags() end
 end
 

@@ -158,14 +158,18 @@ do
  assert(tile.hit.scale==tile.scale and tile.scale>old and tile.scaleHandle.hidden)
 end
 click(bag.tabs[1]);assert(not slots[1].hidden and not slots[2].hidden and bag.tabs[1].label.caption:find("Main"))
-click(bag.tabs[8]);click(slots[1].guard);click(bag.tabs[8])
+assert(bag.tabs[8].label.caption:find("Aff") and bag.tabs[9] and bag.tabs[10] and not bag.tabs[11])
+local function togglePins()
+ if bag.pinning then click(bag.pins.done) else cmd("pins") end
+end
+togglePins();click(slots[1].guard);togglePins()
 click(bag.tabs[7]);assert(not slots[1].hidden and slots[2].hidden)
-click(bag.tabs[8]);click(slots[2].guard);assert(slots[2].favorite and slots[3].favorite)
-click(bag.tabs[8]);event("MERCHANT_SHOW")
+togglePins();click(slots[2].guard);assert(slots[2].favorite and slots[3].favorite)
+togglePins();event("MERCHANT_SHOW")
 assert(not slots[1].guard.hidden and not slots[3].guard.hidden)
 click(slots[1].guard);assert(slots[1].favorite)
 event("MERCHANT_CLOSED");assert(slots[1].guard.hidden)
-click(bag.tabs[8]);click(slots[1].guard);click(bag.tabs[8]);assert(not slots[1].favorite)
+togglePins();click(slots[1].guard);togglePins();assert(not slots[1].favorite)
 do
  local info,link=GetContainerItemInfo,GetContainerItemLink
  local ids={99,88,88}
@@ -174,7 +178,7 @@ do
   if ids[i] then return "icon",1,false,1,nil,nil,GetContainerItemLink(b,i) end
  end
  local function pin(i,mouse)slots[i].guard.scripts.OnClick(slots[i].guard,mouse)end
- click(bag.tabs[8]);pin(2,"RightButton")
+ togglePins();pin(2,"RightButton")
  assert(slots[2].favorite and slots[3].favorite)
  ids={nil,nil,nil};event("BAG_UPDATE")
  ids={101,99,88};event("BAG_UPDATE")
@@ -186,9 +190,9 @@ do
  function IsShiftKeyDown()return false end
  ids={99,88,88};event("BAG_UPDATE")
  assert(slots[2].favorite and slots[3].favorite)
- click(bag.tabs[8]);assert(slots[2].hidden and not slots[1].hidden)
+ togglePins();assert(slots[2].hidden and not slots[1].hidden)
  click(bag.tabs[7]);assert(not slots[2].hidden and slots[1].hidden)
- click(bag.tabs[8]);pin(2,"LeftButton");click(bag.tabs[8])
+ togglePins();pin(2,"LeftButton");togglePins()
  assert(not slots[2].hidden and not slots[3].hidden)
  GetContainerItemInfo=info;GetContainerItemLink=link
 end

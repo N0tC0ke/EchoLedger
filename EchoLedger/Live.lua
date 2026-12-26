@@ -21,9 +21,14 @@ local function unchanged(perks,values)
     end
     return true
 end
-local function grants(state)
-    if not state or not state.GetOwned or not state.GetLocked then return end
-    local owned,locked=state.GetOwned(),state.GetLocked()
+local function grants(state,packet)
+    local owned,locked
+    if packet then
+        owned,locked={perks=packet.owned},{perks=packet.locked}
+    else
+        if not state or not state.GetOwned or not state.GetLocked then return end
+        owned,locked=state.GetOwned(),state.GetLocked()
+    end
     if not owned or not locked then return end
     if snapshot and clock<snapshot.expires and unchanged(owned.perks,snapshot.owned)
         and unchanged(locked.perks,snapshot.locked) then
@@ -68,6 +73,32 @@ local function grants(state)
     return count
 end
 -- Wrath combat events have eight leading arguments before the spell payload.
+local grantProvider,nextSync
+local function syncGrants()
+    local api=EbonAPI
+    if not api then return end
+    if grantProvider~=api and type(api.On)=="function" then
+        watch()
+        local ok,result=pcall(api.On,api,"SERVER_PERKS",function(_,packet)
+            if api==EbonAPI and type(packet)=="table" then
+                local valid,count=pcall(grants,nil,packet)
+                if not valid or not count then nextSync=nil end
+            end
+        end)
+        if ok and result~=false then grantProvider=api end
+    end
+    if grantProvider==api and snapshot and nextSync and clock<nextSync then
+        local missing=snapshot.missing
+        if not missing or not GetSpellInfo then return end
+        local resolved=false
+        for i=1,#missing do
+            if GetSpellInfo(missing[i]) then resolved=true;break end
+        end
+        if not resolved then return end
+    end
+    nextSync=clock+60
+    pcall(grants,api.State)
+end
 -- Encode spell names so localized text cannot split archived fight records.
 local fight,summons=nil,{}
 -- Some temporary summons despawn without a death event. Only keep recent
@@ -228,7 +259,11 @@ local function graphPoint(metric,value)
     local i=math.max(1,math.ceil(t/g.step))
     g[metric][i]=(g[metric][i] or 0)+value
 end
-local function procEvent(key)
+local function procEvent(key,id)
+    if id then
+        fight.procIds=fight.procIds or {}
+        fight.procIds[key]=id
+    end
     local log=combatLog()
     log.procTotals=log.procTotals or {}
     tally(log.procTotals,key)
@@ -243,7 +278,7 @@ local function echoRow(id)
 end
 -- CLEU supplies no causal spell ID. Keep a short, bounded history and
 -- accept a candidate only if the matching target has one distinct skill.
-local function candidate(target,name,pet)
+local function candidate(target,name,pet,id)
     if not target or not name or not next(ownedIds) then return end
     local recent=fight.recentSkills or {}
     fight.recentSkills=recent
@@ -251,22 +286,23 @@ local function candidate(target,name,pet)
     recent.cursor=i
     local entry=recent[i] or {}
     recent[i]=entry
+    entry.spellId=id
     entry.at=GetTime();entry.target=target;entry.name=pet and ("Pet / "..name) or name
 end
 local function origin(target,now)
     local recent=fight.recentSkills
     if not recent or not target then return end
-    local name
+    local name,id
     for i=1,#recent do
         local v=recent[i]
         if now-v.at<=.18 and v.target==target then
             if name and name~=v.name then return end
-            name=v.name
+            name,id=v.name,v.spellId
         end
     end
-    return name
+    return name,id
 end
-local function linkSkill(row,name,signal,damage)
+local function linkSkill(row,name,signal,damage,id)
     if not name then return end
     local links=row.links or {}
     row.links=links
@@ -276,6 +312,7 @@ local function linkSkill(row,name,signal,damage)
         row.linkCount=(row.linkCount or 0)+1
         v={damage=0};links[name]=v
     end
+    v.spellId=id or v.spellId
     if signal then v[signal]=(v[signal] or 0)+1 end
     v.damage=v.damage+(damage or 0)
 end
@@ -287,34 +324,34 @@ local function echoOrigin(row,target,signal,damage)
         if state then row.targets[target]=nil;row.targetCount=row.targetCount-1 end
         return
     end
-    local name
+    local name,id
     if signal=="tick" then
         -- Never link a tick to an unrelated new hit just before it.
-        if state and state.auraAt and now-state.auraAt<=30 then name=state.aura end
-        linkSkill(row,name,nil,damage)
+        if state and state.auraAt and now-state.auraAt<=30 then name,id=state.aura,state.auraId end
+        linkSkill(row,name,nil,damage,id)
         return
     end
     if signal~="casts" and state and state.castAt and now-state.castAt<=.35 then
-        name=state.cast
+        name,id=state.cast,state.castId
     elseif signal=="direct" and state and state.auraAt and now-state.auraAt<=.18 then
-        name=state.aura
-    else name=origin(target,now) end
+        name,id=state.aura,state.auraId
+    else name,id=origin(target,now) end
     if signal=="casts" or signal=="auras" then
         if not state then
             if (row.targetCount or 0)>=32 then row.targets=nil;row.targetCount=0 end
             row.targets=row.targets or {};state={};row.targets[target]=state
             row.targetCount=(row.targetCount or 0)+1
         end
-        if signal=="casts" then state.cast=name;state.castAt=now
-        else state.aura=name;state.auraAt=now end
+        if signal=="casts" then state.cast=name;state.castId=id;state.castAt=now
+        else state.aura=name;state.auraId=id;state.auraAt=now end
     end
-    linkSkill(row,name,signal,damage)
+    linkSkill(row,name,signal,damage,id)
 end
 local function echoEvent(kind,source,target,player,id,name)
     if source~=player or not fight or fight.stop then return end
     local echo=ownedIds[id] and id or ownedNames[name]
     if not echo then
-        if kind=="SPELL_CAST_SUCCESS" then candidate(target,name) end
+        if kind=="SPELL_CAST_SUCCESS" then candidate(target,name,nil,id) end
         return
     end
     if kind=="SPELL_AURA_REMOVED" then
@@ -329,7 +366,7 @@ local function echoEvent(kind,source,target,player,id,name)
     local k=suffix==" cast" and 4 or 5
     row[k]=row[k]+1
     echoOrigin(row,target,k==4 and "casts" or "auras")
-    procEvent((name or tostring(echo))..suffix)
+    procEvent((name or tostring(echo))..suffix,echo)
 end
 local function queueSpell(unit,name)
     if unit~="player" or not ownedIds[flowID] or not name or not GetSpellCooldown then return end
@@ -349,7 +386,7 @@ local function checkCooldowns(now,final)
             if (not lastFlow or c.at-lastFlow>=1) then
                 lastFlow=c.at
                 if fight and not fight.stop and c.at>=fight.start-.5 then
-                    procEvent("Temporal Flow ~")
+                    procEvent("Temporal Flow ~",flowID)
                     local row=echoRow(flowID);row[7]=(row[7] or 0)+1
                     linkSkill(row,c.name,"flow")
                 end
@@ -532,11 +569,12 @@ local function threat()
         r[15]=math.max(0,math.floor(raw or 0));r[16]=tank and 1 or 0
     end
 end
-local function support(kind,name,value,extra)
+local function support(kind,name,value,extra,id)
     if kind=="H" then fight.healCount=fight.healCount+1 else fight.takenCount=fight.takenCount+1 end
     local k=kind..name
     local row=fight.support[k] or {kind..encodeLabel(name),0,0,0}
     row[2]=row[2]+value;row[3]=row[3]+1;row[4]=row[4]+(extra or 0)
+    row.spellId=id or row.spellId
     fight.support[k]=row
 end
 local function summary()
@@ -597,7 +635,7 @@ local function combat(_,kind,source,sourceName,_,target,targetName,_,id,name,sch
             death(target)
             summons[target]=nil
             if partySummons[target] then partySummons[target]=nil;partyCount=partyCount-1 end
-            if EchoLedgerTargetDied then EchoLedgerTargetDied(target) end
+            if EchoLedgerTargetDied then EchoLedgerTargetDied(target,targetName) end
         end
         return
     end
@@ -607,7 +645,7 @@ local function combat(_,kind,source,sourceName,_,target,targetName,_,id,name,sch
     end
     if kind=="SPELL_ENERGIZE" then
         if potency[id] and fight and not fight.stop and source and source==target and source==UnitGUID("player") then
-            procEvent("Combat Potency")
+            procEvent("Combat Potency",id)
         end
         return
     end
@@ -667,8 +705,8 @@ local function combat(_,kind,source,sourceName,_,target,targetName,_,id,name,sch
         local r=fight.roles
         if mine then
             r[8]=r[8]+real;r[9]=r[9]+waste
-            graphPoint(2,real);support("H",name or "Heal",real,waste)
-            if real>0 and not ownedIds[id] and not ownedNames[name] then candidate(target,name,companion) end
+            graphPoint(2,real);support("H",name or "Heal",real,waste,id)
+            if real>0 and not ownedIds[id] and not ownedNames[name] then candidate(target,name,companion,id) end
         end
         if target==player then r[10]=r[10]+real end
         return
@@ -701,7 +739,7 @@ local function combat(_,kind,source,sourceName,_,target,targetName,_,id,name,sch
         local taken=math.max(0,(amount or 0)-math.max(0,over or 0))
         r[1]=r[1]+taken;r[2]=r[2]+(block or 0)
         r[3]=r[3]+math.max(0,resist or 0);r[4]=r[4]+(absorb or 0)
-        graphPoint(3,taken);support("T",name or "Incoming",taken)
+        graphPoint(3,taken);support("T",name or "Incoming",taken,nil,not swing and kind~="ENVIRONMENTAL_DAMAGE" and id or nil)
         return
     end
     if not mine then return end
@@ -713,7 +751,7 @@ local function combat(_,kind,source,sourceName,_,target,targetName,_,id,name,sch
     if not fight or fight.stop then beginFight() end
     contact(target,targetName)
     if kind=="SPELL_DAMAGE" and not companion and not echo and counterHits[id] then
-        procEvent(counterHits[id])
+        procEvent(counterHits[id],id)
     end
     -- Spell damage has a separate impact school after overkill. Swing
     -- events already carry the impact mask in the third payload field.
@@ -740,7 +778,8 @@ local function combat(_,kind,source,sourceName,_,target,targetName,_,id,name,sch
             entry={(companion and "P" or "S")..encodeLabel(label).."."..keyIcon:lower(),0,0,0,0}
             fight.skills[key]=entry
         end
-        if damage>0 then candidate(target,label,companion) end
+        if not swing then entry.spellId=id end
+        if damage>0 then candidate(target,label,companion,entry.spellId) end
         addSchool(entry,damage,mask)
         entry[2]=entry[2]+damage
         entry[3]=entry[3]+1
@@ -754,7 +793,7 @@ local function combat(_,kind,source,sourceName,_,target,targetName,_,id,name,sch
         row[2]=row[2]+damage
         row[3]=row[3]+1
         if kind=="SPELL_PERIODIC_DAMAGE" then row[6]=row[6]+1
-        else procEvent((name or tostring(echo)).." hit") end
+        else procEvent((name or tostring(echo)).." hit",echo) end
     end
 end
 -- Use the same active-spec read as ProjectEbonhold's talent window.
@@ -820,7 +859,7 @@ function EchoLedgerTimedHandler(fn,label)
 end
 driver:SetScript("OnEvent",EchoLedgerTimedHandler(function(_,event,...)
     if event=="PLAYER_ENTERING_WORLD" then
-        partyRoster();watch();ready=true;nextRead=clock
+        partyRoster();watch();ready=true;nextRead=clock;nextSync=nil
     elseif event=="PLAYER_LEAVING_WORLD" then
         finishFight()
         partySummons={};partyCount=0;partyOwners={}
@@ -844,7 +883,7 @@ local function liveTick(_,dt)
     if clock>=nextRead then
         nextRead=clock+1
         if fight and not fight.stop and not UnitAffectingCombat("player") and GetTime()-fight.start>1 then finishFight() end
-        pcall(grants,EbonAPI and EbonAPI.State)
+        syncGrants()
     end
     if clock>=nextRogue then
         local rogue=select(2,UnitClass("player"))=="ROGUE"

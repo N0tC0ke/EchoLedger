@@ -13,6 +13,10 @@ def pixels(name, height):
 
 
 alpha = pixels("Controls", 256)[3::4]
+rank_alpha = pixels("Ranks", 256)[3::4]
+for i in range(8):
+    x, y = i % 4 * 128, i // 4 * 128
+    assert max(rank_alpha[(y+64)*512+x:(y+64)*512+x+128]) == 255
 for i in range(8):
     x, y = i % 4 * 128, (1 - i // 4) * 128
     cell = [alpha[j * 512 + x:j * 512 + x + 128] for j in range(y, y + 128)]

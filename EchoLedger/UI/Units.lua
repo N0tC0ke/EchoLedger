@@ -55,7 +55,7 @@ local function unitLayout(f,c,noPool)
     local bottom=20+c.hpHeight+(c.power and c.rowGap+c.mpHeight+2 or 0)
     f.baseHeight=bottom+4
     f:SetSize(c.width,f.baseHeight+(c.cast and not c.headerCast and 18 or 0))
-    f.span=w
+    f.span=w;f.nameInset=x
     f.name:ClearAllPoints();f.name:SetPoint("TOPLEFT",x,-1);f.name:SetWidth(w)
     if f.shieldText then
         f.shieldText:ClearAllPoints();f.shieldText:SetPoint("TOPRIGHT",-6,-1);f.shieldText:SetSize(w,18)
@@ -176,10 +176,21 @@ local function unitUpdate(f,now,demo)
     if demo then shield,heals=c.shield and 540 or 0,c.heals and 820 or 0
     else shield,heals=prediction(unit,now,c) end
     local name=demo and (unit=="player" and UnitName("player") or unit=="focus" and "Focus" or "Training target") or UnitName(unit)
-    local level,rank,danger=""
+    local level,rank,danger,pad="",nil,nil,0
     local hostile=f.badge and (demo or not UnitCanAttack or UnitCanAttack("player",unit))
+    local icons=shared.db.hud.enemyIcons
+    local colors=shared.db.hud.rankHealth
+    local healthTint
     if hostile then
-        level,rank,danger=UI.enemyLevel(unit,shared.db.hud.plates,demo,false,true,f.side and c)
+        local known=demo and "elite" or UI.classification(unit)
+        local guid=not demo and known and UnitGUID(unit)
+        local kind=icons.enabled and icons[unit] and known and UI.enemyKind(unit,known,guid,demo,icons)
+        healthTint=colors.enabled and colors[unit] and known and UI.rankHealth(unit,known,guid,demo,colors)
+        local x=icons.side==2 and c.width-5-icons.unitSize or f.nameInset
+        pad=UI.rankIcon(f,kind,icons,x,-1-(18-icons.unitSize)/2,icons.unitSize,f.badgeText==nil)
+        level,rank,danger=UI.enemyLevel(unit,shared.db.hud.plates,demo,false,true,f.side and c,known,pad>0 and icons.iconsOnly)
+    elseif f.rankKind then
+        f.rankArt:Hide();f.rankKind=nil
     end
     if f.side then UI.targetDebuffs(f,c,now,demo,hostile) end
     local extra=""
@@ -191,18 +202,23 @@ local function unitUpdate(f,now,demo)
             extra=extra..muted.." > "..(demo and "Enemy" or UnitName("pettarget") or "?")
         end
     end
-    if f.badge and (f.badgeText~=level or f.lastDanger~=danger or f.lastRank~=rank) then
+    if f.badge and (f.badgeText~=level or f.lastDanger~=danger or f.lastRank~=rank or f.rankPad~=pad) then
+        f.rankPad=pad
+        local right=icons.side==2 and pad or 0
+        f.name:ClearAllPoints();f.name:SetPoint("TOPLEFT",f.nameInset+pad-right,-1)
+        f.badge:ClearAllPoints();f.badge:SetPoint("TOPRIGHT",-6-right,-1)
+        if f.rankBG then f.rankBG:ClearAllPoints();f.rankBG:SetPoint("TOPRIGHT",-3-right,-2) end
         f.badgeText=level;f.badge:SetWidth(f.span);f.badge:SetText(level)
         local width=f.badge.GetStringWidth and f.badge:GetStringWidth() or 90
         f.lastDanger=danger;f.lastRank=rank
-        local room=f.span*.61
+        local room=(f.span-pad)*.61
         if f.rankBG and f.badge.GetStringWidth and width+4>room then
             local compact=level:gsub("Rare elite","Rare+"):gsub("Lv ",""):gsub(" %(([%+%-]%d+)%)","%1")
             f.badge:SetText(compact)
             width=f.badge:GetStringWidth()
         end
         width=level~="" and math.min(room,math.ceil(width)+4) or 0
-        f.badge:SetWidth(math.max(1,width));f.name:SetWidth(math.max(1,f.span-width-5))
+        f.badge:SetWidth(math.max(1,width));f.name:SetWidth(math.max(1,f.span-pad-width-5))
         if f.rankBG then
             f.rankBG:SetWidth(width+6)
             if danger or rank=="worldboss" then f.rankBG:SetTexture(.64,.07,.045,.88)
@@ -245,7 +261,7 @@ local function unitUpdate(f,now,demo)
         show(t,ratio>0)
         if ratio>0 then
             t:SetWidth(f.span*ratio)
-            UI.vitalPaint(f,t,unit,t==f.hp and 1 or 2,ratio,f.span,r,g,b)
+            UI.vitalPaint(f,t,unit,t==f.hp and 1 or 2,ratio,f.span,r,g,b,t==f.hp and healthTint)
         else UI.hideVital(t) end
         local health=t==f.hp
         local mode=health and c.hpFormat or c.mpFormat
@@ -254,7 +270,9 @@ local function unitUpdate(f,now,demo)
         v:SetText(mode==6 and "" or palette[health and c.hpInk or c.mpInk][2]..label..text.."|r")
     end
     local color=palette[c.color]
-    if c.dynamicHP and maxHP>0 then
+    if healthTint and not (colors.low and c.dynamicHP and maxHP>0 and hp*4<=maxHP) then
+        color=palette[healthTint]
+    elseif c.dynamicHP and maxHP>0 then
         color=palette[hp/maxHP<=.25 and 15 or hp/maxHP<=.55 and 8 or 10]
     end
     bar(f.hp,f.values[1],hp,maxHP,color[3]*.54,color[4]*.54,color[5]*.54)
@@ -280,6 +298,7 @@ local function unitUpdate(f,now,demo)
     end
     local casting=spell~=nil
     show(f.name,not (casting and c.headerCast))
+    if f.rankKind then show(f.rankArt,not (casting and c.headerCast)) end
     if f.badge then show(f.badge,level~="" and not (casting and c.headerCast)) end
     if f.rankBG then show(f.rankBG,f.showRank and not (casting and c.headerCast)) end
     local height=f.baseHeight+(casting and not c.headerCast and 18 or 0)
@@ -293,7 +312,7 @@ local function unitUpdate(f,now,demo)
 end
 local function slot(parent,i)
     local b=CreateFrame("Frame",nil,parent)
-    b:EnableMouse(false);b.icon=fill(b,.09,.14,.18,1)
+    b:EnableMouse(false);b.icon=fill(b,.09,.14,.18,1);UI.skinIcon(b,b.icon)
     b.time=text(b,0,0,30,"CENTER","GameFontNormal")
     b.time:ClearAllPoints();b.time:SetPoint("CENTER")
     b.note=text(b,0,0,30,"LEFT");b.note:ClearAllPoints();b.note:SetPoint("BOTTOMLEFT",2,-1)

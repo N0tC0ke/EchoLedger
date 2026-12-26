@@ -186,7 +186,7 @@ function UI.initCollections()
         hub.load=control(pane,"Loadouts",180,toggleBuilds)
         local box=CreateFrame("Frame",nil,pane);hub.builds=box;hub.header.builds=box
         box:SetSize(328,281);box:SetPoint("TOPRIGHT",pane,"TOPRIGHT",0,-44)
-        box:SetFrameLevel(pane:GetFrameLevel()+8);box:EnableMouse(true);fill(box,.026,.057,.091,1)
+        box:SetFrameLevel(pane:GetFrameLevel()+8);box:EnableMouse(true);UI.chromeFill(box,"panel")
         box.title=text(box,9,7,288)
         placeButton(control(box,"X",24,function() box:Hide() end),298,4,24,21)
         box.rows={}
@@ -291,7 +291,7 @@ function UI.initCollections()
     local function column(parent,title)
         local v=CreateFrame("Frame",nil,parent)
         v.pool={};v.items={};v.page=1;v.pages=1;v.name=title
-        fill(v,.024,.046,.078,.99)
+        UI.chromeFill(v,"panel")
         v.title=text(v,10,7,220);v.num=text(v,0,0,90,"RIGHT")
         v.empty=text(v,0,0,220,"CENTER")
         v.progress=rect(v,6,29,1,2,.34,.9,.76)
@@ -476,7 +476,7 @@ function UI.initCollections()
     -- catalog synchronously and starts a grid of player models on first show.
     local function wardrobe()
         local f=CreateFrame("Frame",nil,root)
-        f:EnableMouse(true);fill(f,.014,.028,.05,1)
+        f:EnableMouse(true);UI.chromeFill(f,"panel")
         local slots={{"Head",1},{"Shoulders",3},{"Back",16},{"Chest",5},{"Shirt",4},{"Tabard",19},{"Wrists",9},{"Hands",10},{"Waist",6},{"Legs",7},{"Feet",8},{"Off hand",23},{"Shields",14},{"Weapons",0}}
         local rows,rail={},{}
         local slot,owned,pageNo=1,false,1
@@ -584,7 +584,7 @@ function UI.initCollections()
     local function makePage()
         local pane=CreateFrame("Frame",nil,root);hub.pane=pane
         pane:SetFrameLevel(root:GetFrameLevel()+55)
-        pane:EnableMouse(true);fill(pane,.013,.028,.05,1)
+        pane:EnableMouse(true);UI.chromeFill(pane,"panel")
         makeTools(pane)
         hub.run=column(pane,"MY RUN");hub.catalog=column(pane,"CATALOG")
         hub.searchBg=rect(pane,0,0,100,28,.045,.089,.129)

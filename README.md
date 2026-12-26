@@ -1,6 +1,6 @@
 # Echo Ledger
 
-**v2.1.2** · **A customizable HUD for Project Ebonhold** · WoW 3.3.5a · Interface 30300 · By **C0ke**
+**v2.2.0 · Astral Atlas** · **A customizable HUD for Project Ebonhold** · WoW 3.3.5a · Interface 30300 · By **C0ke**
 
 [Download EchoLedger.zip](release/EchoLedger.zip?raw=1) · [Installation](#install-or-update) · [Screenshots](#screenshots) · [Commands](#during-play) · [Release notes](CHANGELOG.md)
 
@@ -11,7 +11,156 @@ Echo Ledger brings your combat meter, action bars, inventory, chat and dungeon o
 - **Combat** — Track damage, healing, damage taken, procs and threat, including pet and totem contributions.
 - **HUD** — Move, resize and dock panels. Customize unit frames, nameplates, class controls, cooldowns and auras.
 - **Inventory** — Search, filter and sort items. Pin specific items to protect matching copies at vendors. Use the Affix tab for special gear.
-- **Dungeons** — Follow boss progress and rewards. Hover over a boss to browse possible drops.
+- **Maps** — Press **M** to search the atlas, follow boss routes or find a flight master. Defeated bosses disappear from both maps and stay crossed out in your tracker.
+- **Astral** — Type **`/ledger astral`** to track portals, look up tome sources and compare Echo damage across fights.
+
+## Appearance
+
+Open **Themes** on the Ledger home screen (or **Appearance > Themes**) for ten experimental HUD styles. Click a swatch for a live preview and use **Sample data** to check inactive elements. **Apply** saves the style with this layout. **Cancel** discards your editing session. **Original layout** restores your previous styling without moving elements.
+
+| Theme | Visual details |
+| --- | --- |
+| Crownforge | Bronze bevels, ruby inlays and fluted gauges |
+| Glassline | Thin frost-blue outlines and smooth, flat gauges |
+| Moonwell | Leaf corners, jade highlights and soft waves |
+| Starfall | Violet constellations and starlit gauges |
+| Vanguard | Amber brackets, charcoal instruments and calibrated bars |
+| Afterdrive | A striped sunset, laser grid and scanline gauges |
+| Plagueworks | Acid drips, bubbles and glowing green rims |
+| Red Tide | Woodblock waves, ivory lines and a vermilion sun |
+| Blood Chapel | Rose windows, gold filigree and ruby borders |
+| Extra Life | Pixel hearts, rainbow strips and segmented gauges |
+
+Toggle panel art, gauge textures, icon frames, lettering and highlights independently. Existing custom settings remain stored under the theme. This affects Ledger controls and HUD elements, leaving native game windows alone. If the new artwork is unavailable after a reload, restart the client so it can discover `Themes.tga` and `WildThemes.tga`.
+
+### Theme motion
+
+Choose **Appearance > Motion** to preview a theme, turn off all theme effects or tune each theme independently. Choose either effect or combine both. Adjust speed, size, brightness, density and color. Choose where to show the effects across windows, unit frames, HUD panels and action bars. Action bars start with motion off. **Reset motion** restores the current theme's animation defaults. **Apply** saves and **Cancel** discards your draft.
+
+**Effect size** scales each sprite uniformly from 40% to 200% of its panel-relative size. Resizing changes the base size, and the panel's own scale still applies. Sweeps follow the longer edge on vertical bars. Drips and falling particles stay upright.
+
+The motion budget limits the total number of visible sprites across panels. Low allows 12 at 12 Hz, Balanced allows 24 at 20 Hz and High allows 36 at 30 Hz. Combat defaults to Low and can also pause effects. Adaptive mode reduces the budget below 40 FPS and pauses below 22 FPS. To prevent repeated switching near these cutoffs, paused effects resume at 26 FPS and the normal budget returns at 44 FPS. These limits apply to decorative motion only. Restart the client if it cannot find `Motion.tga` after a reload.
+
+### Standard window colors
+
+Open `/ledger ui` and choose **Colors > Window theme**. Astral uses violet navy, Midnight uses deep blue and Graphite uses neutral charcoal. Your accent controls selections and hover highlights. Preview a theme, then choose **Apply** to keep it or **Cancel** to go back.
+
+The theme covers Ledger windows and standard HUD backgrounds. Custom panel finishes, inventory skins, chat themes and gameplay indicators keep their own colors. Native game windows keep their original appearance.
+
+## Zone map
+
+Left-click the HUD minimap to open the full zone in HD. Right-click for map tools. The **Ledger HD minimap** uses up to four atlas tiles in the square, north-up outdoor view. Round, rotating, indoor and missing terrain views retain native rendering. Turn off this setting to see native gathering dots.
+
+Type `/ledger map` or right-click **...** on the minimap, even in combat. Scroll to zoom around the pointer. A plain click on the terrain leaves the view unchanged. Shift-click to pin a location, right-click to clear it and click the zoom percentage to reset the view. **Here** returns from an Astral destination.
+
+Under **Minimap > Zone map**, adjust width, opacity, marker size, group visibility and Astral tracking. **M** opens or closes the HD map. Disable **M opens Ledger map** to restore your original M binding. **Also use world map key** follows any alternate game binding. Left-click **World map** for the overview, choose a continent, then open **Zones**. Right-click **World map** for the native window outside combat. **Back** swaps views and **Here** returns to the player. During combat the local view depends on the zone and coordinates the client exposes.
+
+Search by zone, dungeon, raid, boss, portal ID, flight point, waystone or NPC. For example, try `fly master Crossroads` or `teleport Durotar`. Click a result to start purple breadcrumbs and close the map to follow them. Use **X** on the waypoint to stop. Zone searches use the center. World and continent overviews are for browsing. Search `dungeon entrances` to see outdoor destinations, or choose a dungeon to preview the floor while tracking its entrance. Boss searches guide you to the entrance first, then to the boss after you enter. Shared entrances can lead to the same approach. Guidance points in a straight line and pauses on a different continent or floor. Keep the camera behind your character. Adjust **Player breadcrumbs** in Astral settings. For a waystone or meeting stone, select the result and click **Travel** to request travel through Ebonhold. Unlocks and travel restrictions still apply. The directory uses the loaded client services. NPC results include journal bosses, named tome sources and up to 128 recent non-player targets seen after opening the map. **NPC near** records your position at targeting time and resets on reload.
+
+### Terrain and dungeons
+
+Click **HD** to see terrain from the installed minimap textures. Click **Atlas** to return to the illustrated map. **Zoom +** means the zone covers too many tiles to draw at once. Zoom in until the terrain appears. Missing tiles keep the illustrated background. Ledger indexes terrain in 39 instances on the tested client. Indoor floors can share a single overhead view. Switch back to the illustrated map for floor-specific details. **Minimap > Zone map** controls the starting view, instance markers and boss pins.
+
+Flight master icons use the client’s flight data. Toggle **Flight masters** or **Dungeon and raid pins** under **Minimap > Zone map** for both maps. Orange circles mark dungeon locations. Outdoor skulls mark raids. Click a marker or **Dungeons** to browse the list. Locations use client entrance data or instance return points and may be outside the actual portal. Some instances are available only in the list. Use **View map** and the floor button to browse, or click a boss with a known position to focus its room. Hover a boss name for loot. Inside instances, defeated bosses disappear from both maps and their names are crossed out in the tracker. You can still hover for loot. **Here** returns to the local view.
+
+### Dungeon objectives
+
+Click a boss name in the live dungeon tracker to open the Ledger map on its floor, including in combat. Hovering still previews loot. **Here** returns to the current zone. A boss without a journal position displays a message instead.
+
+Enable **Boss pins** and **Highlight boss objectives** in **Minimap > Zone map**. A gold **!** marks outstanding run objectives and unfinished quest objectives that name a boss. Hover the pin for status and matched quest text. Tracker kills and loot update even while browsing another floor of the same dungeon. Standard quest matching recognizes English kill and event objectives visible to the client. Item-only objectives and unnamed targets may have no match.
+
+### Minimap boss guidance
+
+Click a living boss in the tracker or on the Ledger minimap to start. A star marks the target. Right-click the arrow to stop. Ledger clears guidance when the combat log, the targeted corpse or the instance tracker confirms a boss death. A delayed tracker update cannot bring a locally observed kill back into the route. With **Next living boss after kill** disabled, guidance stops at the kill. With it enabled, Ledger prefers the shortest connected route to a remaining boss in the tracker. If none are connected, it prefers straight-line distance on this floor, then the smallest floor number difference. These estimates cannot account for doors, encounter order, moving bosses or one-way drops.
+
+- **Turn** gives the distance to the next waypoint. **Direct** means no connected route is available or corridor routing is disabled. A distance alone is the final approach.
+- **Go to floor** means you reached a recorded transition. A floor number alone means the destination is on another level but the route to it is unknown. The arrow follows the floor the client reports.
+- All 50 journal dungeons have starter sketches. The turquoise line follows the selected route on both maps. Each map draws only segments on its displayed floor. The minimap clips to the visible area and rotates with the map. Adjust **Zone map route line** and **Minimap route line** independently.
+- Click a boss in the active dungeon list to focus its route. Click **Here** to return to the floor you are standing on. The line disappears when there is no connected route. Independent wings and unknown stairways are left disconnected until learned.
+- These hand-traced routes are approximate. They do not model collision, locked doors or active encounter mechanics. The journal pins for Mekgineer Thermaplugg, Kirtonos the Herald and King Dred fall outside the traced routes. Tribunal of Ages and Escaped from Arthas have no journal position in the tested client.
+
+Under **Minimap > Zone map**, adjust marker size or toggle **Minimap boss pins**, **Boss direction arrow**, **Open map on boss click**, **Next living boss after kill**, **Follow corridor routes** and **Learn paths from movement**. Learning is on by default and stores up to 900 points per dungeon for up to 12 dungeons per character, separately from fight data. Disabling learning stops recording and using these trails. To keep guidance without opening the large map, disable **Open map on boss click**. The Ledger minimap must be active.
+
+### Raid routes
+
+Open `/ledger map` and choose **Bosses > Raids**. Pick a raid, then a boss or **View map**. When you are inside, the tracker and boss list can start guidance. Use **Here** to return to your floor. The teal route line uses the same floor, rotation, zoom and visibility controls as dungeon guidance. A gap between floors, wings or portals means Ledger has no connected path. The current floor and player position must be available to the client.
+
+The 21 raids in the tested Ebonhold journal have 137 boss entries. **Minimap > Zone map > Estimated raid rooms** substitutes approximate room centers for misplaced journal pins. A **~** in the list and an **Estimated raid room** tooltip identify these positions. Turn it off to use the journal coordinates. No journal records are changed.
+
+### Native boss markers
+
+Ledger uses the same Project Ebonhold Adventure Journal data as the native world map. **Journal boss portraits** uses the server's renderer where a dedicated icon exists. Other bosses use skulls, with a star for the tracked target. **Raid loot lockouts** adds a red cross when the server reports a claimed encounter. A loot lockout does not prove a boss has been defeated in the current run. Both controls are under **Minimap > Zone map**. Turn off **Estimated raid rooms** for exact journal positions.
+
+Ledger matches the journal to the server's raid lockout roster by map and encounter ID. The tested client lists 153 encounters in 23 raids. With **Estimated raid rooms** enabled, all 153 have markers. Seven lockout-only destinations use approximate positions from the client maps and encounter references. These cover the [three Obsidian Sanctum drakes](https://warcraft.wiki.gg/wiki/Obsidian_Sanctum), [Nightbane on the Master's Terrace](https://www.wowhead.com/npc=17225/nightbane), [The Lurker Below at the Strange Pool](https://warcraft.wiki.gg/wiki/Strange_Pool), [Flamegor](https://warcraft.wiki.gg/wiki/Flamegor) and the [Felmyst encounter area](https://warcraft.wiki.gg/wiki/Felmyst). Routes are approximate and may cross hazards. A red **X** means the server reports claimed loot. Visible lockouts refresh every two seconds. Inspecting a defeated boss leaves the active route in place.
+
+Two raids have server encounter IDs but no Adventure Journal positions. **Estimated raid rooms** adds locations for their nine encounters. [Vault of Archavon](https://www.engadget.com/2009-09-09-ready-check-koralon-the-flame-watcher.html) uses the four marked rooms. The first four encounters in [Trial of the Crusader](https://www.wowhead.com/wotlk/guide/raids/trial-of-the-crusader/overview) share an arena, so the pins are spread around its center. The floor collapse is not treated as a reversible staircase. Availability depends on realm progression.
+
+## Buff and debuff priorities
+
+Open **`/ledger priority`** for enemy debuffs or **`/ledger buffprio`** for your buffs. Switch tabs inside the panel, or search Home for **priority**. Both lists are per character and hold 12 rules each.
+
+1. Type part of a name or spell ID. Press **Tab** to complete the first result. **Mine** and **Live** are active effects. **Yours** and **Seen** are recent observations in this session. **Book** is a spellbook suggestion and may have a different name from its effect.
+2. Click a result to track its name or right-click for its ID. Use a trailing `*` for partial names. **+ Frostbrand** matches Frostbrand variants.
+3. Click a rule to preview it. Scroll or left/right-click its style controls to adjust size, color, glow, timer format and warning time. The preview uses a repeating ten-second sample. Use the arrows to change priority. First match wins.
+
+**My buffs** styles the replacement buff grid and keeps native clicks. Enable **Style buffs** in Clean view. Icons shrink together when needed to fit the drawn box. **Enemy debuffs** can cover the target frame, selected plate and nearby enemies with unit tokens. **Listed only** hides unmatched effects. **My casts** prioritizes your effects. **No caster** allows listed effects without ownership through the Mine filter. The client must report a live aura. Damage alone does not establish that a slow landed.
+
+## Settings in combat
+
+Open **`/ledger`** or use the Escape menu during combat. The settings editor keeps a separate draft so live controls remain available. **Queue** commits the draft when combat ends. **Cancel** discards current edits. An unsubmitted draft stays open when combat ends. A reload before combat ends loses pending changes. Standalone priority edits save immediately. During normal layout preview they follow Apply and Cancel.
+
+Protected operations such as rebinding keys, moving secure buttons and changing equipment still require leaving combat. Ledger queues totem assignments without casting. Open **`/ledger calls`** and use **Undo queue** to cancel pending editor assignments before combat ends.
+
+## Health colors and combat details
+
+Under **Nameplates**, **Target** or **Focus**, find **Rank health colors**. Choose surfaces and per-rank colors independently of the icons. Low-health alerts take precedence by default. Enable **Threat takes priority** to prefer aggro colors. Use **Sample icon** on the Nameplates preview to check each rank.
+
+Enable **Tooltips** and **Spell details** in the meter settings. Hover a skill for its client tooltip and recorded totals. Echo descriptions show the base effect at one stack when available. Older fights may lack a spell ID.
+
+## Inventory tabs and totems
+
+Choose **Inventory cog / Tab bar / Customize** to set order, visibility, colors, short labels, spacing, wrapping, style and opening tab. **Tomes** separates Echo tomes by default. Right-click it to cycle All, Read, Unread and Unknown. Read means the associated Echo is discovered. Missing discovery data stays Unknown. Favorites stay in Fav. Slots still shows physical bag contents.
+
+Shamans can use the arrow above a totem for a compact picker. Mint highlights the selected spell, blue shows mana and gold marks a pending change. Hover for details. **Edit sets** opens all three Calls. Changes requested during combat wait until combat ends.
+
+## Enemy rank icons
+
+Open `/ledger plates` and search for **Enemy icons**. Use **Sample icon** on the Enemy preview to inspect each symbol. The same settings appear under Target and Focus. Choose **Replace rank text** for icons alongside the level, or keep the text and icons together.
+
+| Symbol | Default meaning |
+|---|---|
+| Coral skull | Boss identified by the game, dungeon tracker or combat report |
+| Orange double chevron | Likely add in the current boss fight |
+| Silver ring | Ordinary hostile NPC |
+| Blue star | Rare |
+| Pink winged gem | Rare elite |
+| Gold crown | Elite |
+| Silver down chevron | Minor or trivial |
+| Red warning triangle | Optional replacement for the ring at skull level or above your chosen level gap |
+
+Add detection requires combat contact with a second enemy while a recognized boss is alive. An unrelated pull can also qualify. Rare and rare-elite symbols take precedence over add detection. Disable **Add icon** to keep the underlying enemy rank. Neutral icons are off by default. Player nameplates stay native, and raid markers remain independent.
+
+## Astral field guide
+
+
+Left-click **Astral** in the HUD menu to open or close the guide. Right-click for **Portals**. Move or style it under **Bags & menu**. Open **Astral** from Ledger Home or type `/ledger astral`. The guide uses the optional EbonAPI services available in version 3.2.5. It leaves the native Echo, character, spell and talent windows in place.
+
+Choose **Astral settings** on Ledger Home or **Interface → Astral** in the editor. Each section has an **Open view** button to inspect the draft. Close the guide to continue editing, then choose **Apply** to save or **Cancel** to discard changes. The guide's **Settings** button returns to the editor. The inventory and meter cogs also link to their respective Astral options.
+
+Choose your opening page, guide and waypoint scales, tooltips, nearby map markers, refresh intervals and filters. Echo impact can compare 10 to 60 fights by damage, share, DPS or name. Pausing comparisons keeps the current session history and leaves the DPS meter running. Affix protection and combat recording follow the applied settings while you preview a draft.
+
+| Shortcut | What you can do |
+| --- | --- |
+| `/ledger portals` | Refresh open portals, search by area, or track the closest result. Select Map to see the gold destination and purple nearby portals in the same area. Click a discovered Demonic Portal on the Ebonhold world map or select it in Astral. Purple breadcrumbs on the minimap and zone map give a straight bearing, ignoring obstacles. The route line toggles control each map. Click the same native pin again or close the distance readout with X to stop. In Astral settings, **Player breadcrumbs** shows a trail near your feet. Adjust **Trail below center** and **Trail length** to fit your camera. Keep the camera behind your character. The dots show facing-relative direction on screen and disappear within 10 yards. |
+| `/ledger farm` | Search class tome sources, select one for enemy information and open its map. Missing locations and odds depend on the client catalog. |
+| `/ledger wishlist` | Compare the active server wishlist with current stacks. Select a family to filter the atlas. |
+| `/ledger impact` | See directly attributed damage, share and DPS across up to 60 recent damaging fights, including fights with zero direct contribution while owned. Clear view only discards this session comparison. |
+| `/ledger survival` | Check recovery counters, paid revival cost, rerolls, banishes and freezes. |
+| `/ledger anvil` | Inspect affixes and request extraction, engraving and legendary upgrade prices. Middle-click eligible gear in Ledger inventory for a shortcut. These actions only preview costs. |
+| `/ledger specs` | Compare the five server spec slots with current talent ranks without applying changes. A question mark means Ledger could not match the live talent. |
+| `/ledger diagnostics` | Record a 90-second timing sample or end it early. Use EbonAPI's performance analysis for named function measurements. |
+
+Astral protects pending, unlearned and higher-rank affixes against vendor clicks and deletion in Ledger bags. The Anvil guard button pauses affix protection until reload. It leaves favorite and BoE settings alone. Other addons and native selling tools have their own rules. Request one quote at a time and avoid using another anvil UI simultaneously because cost replies omit the item ID.
 
 ## Customize with AI
 
@@ -29,7 +178,7 @@ For example, try “Make the party DPS label turn gold above 1,000 DPS and let m
 
 [Module map](docs/ARCHITECTURE.md) · [API reference](docs/API.md) · [Contributing](CONTRIBUTING.md) · [Automated checks](https://github.com/N0tC0ke/EchoLedger/actions)
 
-## New in 2.1
+## Combat history and inventory
 
 **Combat history is session-only by default.** To resume your existing archive and record future fights, open the meter cog outside combat and enable **Save to disk**. Your saved fights and character layouts are preserved.
 
@@ -49,7 +198,7 @@ For example, try “Make the party DPS label turn gold above 1,000 DPS and let m
 3. Enable Echo Ledger at character selection. Keep the client's ProjectEbonhold and EbonAPI modules enabled for live Echoes, server features and dungeon objectives.
 4. Sign in, type `/ledger`, and save a preset before making major changes. For an update to already loaded Lua files, use `/reload`.
 
-The ZIP contains the Lua modules in their UI subfolder, root scripts, manifest, bindings and three TGA textures. Keep the UI subfolder intact. Fully restart WoW after updating to 2.1.2 so the client reads the new manifest. It excludes character data and proprietary fonts. The UI can use local `consola.ttf` and `consolab.ttf` files or the game's fonts.
+The ZIP contains the Lua modules in their UI subfolder, root scripts, manifest, bindings and seven TGA textures. Keep the UI subfolder intact. Fully restart WoW after updating to 2.2.0 so the client reads the new manifest. It excludes character data and proprietary fonts. The UI can use local `consola.ttf` and `consolab.ttf` files or the game's fonts.
 
 ## Screenshots
 
@@ -208,7 +357,7 @@ Choose **Use button** and **Apply**. The custom button stays on that slot across
 | Equip bags | Outside combat, drag a new bag onto slot **1–4** at the bottom of inventory. A **+** marks an empty slot. Click a slot to filter items, or hover for capacity. If a replacement fails, move the new bag to backpack **0** and empty the old one first. |
 | Affix marks | Items with affixes have a tinted square and colored outline. They appear in **Affix** and **Gear**, hidden from **Main** even with marks disabled. Pinned copies remain in **Fav**. Orange **!** means unknown, green **+** means a higher rank and blue **A** means already learned at this rank or higher. Search for `affix`, `unknown`, `upgrade` or the affix name within a bag tab. Toggle badges in Inventory settings. Marks do not protect items from sale. |
 | Item actions | Right-click to use, equip, open or sell an item. Middle-click outside combat and trading windows for favorites and deletion. Escape closes the menu. The inventory cog can disable the middle-click menu. |
-| Favorites | Every stack with the same item ID, including future pickups, goes into **Fav**. Other items in that category stay separate. Use **Pins** or `/ledger pins` for batch editing. At merchants, right-click still sells unprotected items. Favorites remain protected in Ledger bags. |
+| Favorites | Every stack with the same item ID, including future pickups, goes into **Fav**. Other items in that category stay separate. For batch editing, choose **Open Pins** in bag settings or type `/ledger pins`. At merchants, right-click still sells unprotected items. Favorites remain protected in Ledger bags. |
 | Delete stack | The menu offers deletion only for non-favorites. Check the stack count, then confirm. Slot changes cancel the action. Turn off **Delete action** to remove the control. Client restrictions and prompts still apply. |
 | Binding marks | BoE means binds when equipped, BoP means binds when picked up and SB means already soulbound. A tooltip showing only Soulbound cannot identify the original rule. Customize colors, visibility, labels, size and placement under Inventory. Search boe, bop or soulbound. |
 | Auction gear | The **AH** tab filters for potentially auctionable gear using each slot's tooltip. Choose unbound gear or BoE only, a minimum quality and whether to include favorites. The server decides final eligibility. |

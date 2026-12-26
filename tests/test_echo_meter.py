@@ -15,14 +15,32 @@ local f
 function EchoLedgerCurrentFight() return f end
 db.overall=true;db.meter.hidden=false;db.meter.amount=false;db.meter.share=false;db.meter.rate=false
 click(m.quickReset)
-f={start=now,hits=15,procCount=4,roles={},skills={SStrike={"art",600,2,0}},support={},procs={},
+f={start=now,hits=15,procCount=4,roles={},skills={SStrike={"art",600,2,0,spellId=111}},support={},procs={},
    echoes={[21]={21,250,10,2,4,8},[22]={22,100,2,0,0,0},[23]={23,50,5,0,0,5},[24]={24,0,0,0,0,0,3}}}
-f.echoes[21].links={Bolt={damage=150,casts=1,auras=3,direct=2},Shock={damage=80,casts=1}}
+f.echoes[21].links={Bolt={spellId=112,damage=150,casts=1,auras=3,direct=2},Shock={damage=80,casts=1}}
 for i=1,16 do f.roles[i]=0 end
 click(m.tabs[7])
 assert(m.rendered.allDamage==1000 and m.rendered.total==400)
 assert(m.summary.caption:find("40.0%%") and not m.echoHeader.hidden)
 local r=find(21)
+local oldTip,oldApi=GameTooltip,EbonAPI
+local lines,link={},nil
+GameTooltip={SetOwner=function() end,IsOwned=function() return false end,Show=function()end,
+ SetText=function(_,title) lines={title} end,AddLine=function(_,line) lines[#lines+1]=line end,
+ SetHyperlink=function(_,value) link=value end}
+EbonAPI={EchoCatalog={Description=function(id,n) return "Echo test "..id.." x"..n end}}
+r.scripts.OnEnter(r)
+assert(lines[3]=="Echo test 21 x1")
+click(m.tabs[1])
+local top=m.rows[1]
+assert(top.data.spellId==111)
+top.scripts.OnEnter(top)
+assert(link=="spell:111")
+db.meter.descriptions=false;link=nil
+top.scripts.OnEnter(top);assert(not link and lines[1]=="Strike")
+db.meter.descriptions=true
+click(m.tabs[7]);r=find(21)
+GameTooltip,EbonAPI=oldTip,oldApi
 assert(r.data.triggers==2 and not r.data.estimated and r.value.caption:find("25.0%%"))
 assert(r.amount.caption=="250" and not r.amount.hidden and not r.rate.hidden and not r.value.hidden)
 assert(find(22).rate.caption:find("~2") and find(23).data.triggers==0)
@@ -32,7 +50,7 @@ local function drill(row)
 end
 drill(r)
 assert(m.echoView=="E21" and not m.back.hidden)
-assert(m.rows[1].data.name=="Bolt" and m.rows[1].data.triggers==1 and m.rows[1].value.caption:find("60.0%%"))
+assert(m.rows[1].data.spellId==112 and m.rows[1].data.name=="Bolt" and m.rows[1].data.triggers==1 and m.rows[1].value.caption:find("60.0%%"))
 assert(m.rows[2].data.name=="Shock" and m.rows[2].data.n==80)
 assert(m.rows[3].data.unknown and m.rows[3].data.n==20)
 click(m.back)

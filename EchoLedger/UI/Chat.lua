@@ -297,12 +297,14 @@ local function inputState()
         shared.view.entry:SetFrameStrata("DIALOG")
         shared.view.entry:SetFrameLevel(shared.view:GetFrameLevel()+(active and 1 or 14))
     end
-    if shared.view.typing==active and shared.view.entryAccent==shared.view.cfg.accent then return end
+    local field=UI.chromeColor("field")
+    if shared.view.typing==active and shared.view.entryAccent==shared.view.cfg.accent and shared.view.entryField==field then return end
+    shared.view.entryField=field
     shared.view.entryAccent=shared.view.cfg.accent
     shared.view.typing=active
     show(shared.view.prompt,not active)
-    local bg=colors[shared.view.cfg.theme]
-    if shared.view.cfg.rowStyle==1 then shared.view.entry.bg:SetTexture(.025,.045,.072,active and .98 or .78)
+    local bg=shared.view.cfg.theme==1 and UI.chromeColor("panel") or colors[shared.view.cfg.theme]
+    if shared.view.cfg.rowStyle==1 then shared.view.entry.bg:SetTexture(field[1],field[2],field[3],active and .98 or .78)
     else shared.view.entry.bg:SetTexture(bg[1]+.015,bg[2]+.025,bg[3]+.035,active and .98 or .83) end
     local accent=palette[shared.view.cfg.accent]
     shared.view.entry.rule:SetTexture(accent[3],accent[4],accent[5],active and 1 or .4)

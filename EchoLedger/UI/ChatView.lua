@@ -429,8 +429,9 @@ function UI.chatLayout(c)
     if c.ghost then releaseInput() else attachInput();inputState() end
     show(shared.view.head,c.tabs)
     local tint=palette[c.accent]
-    local bg=colors[c.theme]
-    if c.rowStyle==1 then shared.view.head.bg:SetTexture(.045,.072,.10,.95)
+    local bg=c.theme==1 and UI.chromeColor("panel") or colors[c.theme]
+    local header=UI.chromeColor("header")
+    if c.rowStyle==1 then shared.view.head.bg:SetTexture(header[1],header[2],header[3],.95)
     else shared.view.head.bg:SetTexture(bg[1]+.025,bg[2]+.04,bg[3]+.055,.95) end
     for i,b in ipairs(shared.view.filters) do
         if c.rowStyle>1 then

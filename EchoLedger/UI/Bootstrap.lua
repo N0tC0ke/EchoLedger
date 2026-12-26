@@ -103,6 +103,7 @@ driver:SetScript("OnEvent",function(_,event)
     shared.db.mode=math.min(#modes,math.max(1,math.floor(tonumber(shared.db.mode) or 1)))
     if shared.db.overall==nil then shared.db.overall=true end
     buildStats();buildMeter();UI.init();UI.resetContext(true);shared.statsUpdate();shared.refresh()
+    UI.field.connect()
 end)
 driver:SetScript("OnUpdate",function(_,dt)
     if not shared.db then return end
@@ -128,6 +129,7 @@ SLASH_ECHOLEDGERPANEL1="/ledger"
 SlashCmdList.ECHOLEDGERPANEL=function(msg)
     if not shared.db then return end
     local cmd=msg:lower():match("^%s*(%S*)")
+    if UI.astralCommand and UI.astralCommand(cmd) then return end
     if cmd=="switch" or cmd=="off" then EchoLedgerSwitch();return end
     if cmd=="button" then
         UI.openScript(msg);return
@@ -158,6 +160,7 @@ SlashCmdList.ECHOLEDGERPANEL=function(msg)
     if cmd=="hudcheck" then return UI.checkHUD() end
     if cmd=="life" then UI.openLife();return end
     if cmd=="bind" or cmd=="swap" then UI.quickBind();return end
+    if cmd=="map" or cmd=="zonemap" then UI.zoneMap();return end
     if cmd=="dock" or cmd=="docking" then UI.openPage("Docking");return end
     if cmd=="targets" then UI.questTargets();return end
     if cmd=="memory" or cmd=="mem" then UI.memoryWindow();return end
@@ -194,6 +197,8 @@ SlashCmdList.ECHOLEDGERPANEL=function(msg)
     elseif cmd=="finder" or cmd=="lfd" then UI.nativeFinder();return
     elseif cmd=="group" or cmd=="party" or cmd=="raid" then UI.toggleGroup();return
     elseif cmd=="sort" then UI.sortBags(false);return
+    elseif cmd=="priority" or cmd=="prio" then UI.openPriority(msg:lower():find("buffs",1,true)~=nil and not msg:lower():find("debuffs",1,true));return
+    elseif cmd=="buffprio" then UI.openPriority(true);return
     elseif cmd=="pins" then UI.openPins();return
     elseif cmd=="bags" then UI.toggleBags();return
     elseif cmd=="chat" then

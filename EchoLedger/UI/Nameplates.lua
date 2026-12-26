@@ -124,7 +124,7 @@ function UI.plateDefaults(k)
         powerReverse=false,powerAlign=2,powerLabel=false,powerFont=11,shortValues=false,
         nameGap=0,nameAlign=1,valueAlign=2,loss=7,gain=6,castGap=4,seconds=true,
         level=k~=2,delta=k==1,rank=true,quest=true,target=true,marker=true,
-        threat=k==1 or k==4,aggro=7,rising=9,casts=k~=2,castHeight=k==4 and 18 or 14,
+        threat=k==1 or k==4,aggroText=true,aggro=7,rising=9,casts=k~=2,castHeight=k==4 and 18 or 14,
         interrupt=true,kick=10,shield=13,castColor=3,animation=240,trail=true}
 end
 local function restore(f)
@@ -150,14 +150,24 @@ local function release(p)
     f.guid=nil;f.token=nil;f.plate=nil;f.nextQuest=nil;f.ratio=nil;f.anchored=nil;f.ends=nil
     live[p]=nil;pool[#pool+1]=f
 end
+function UI.clearPlateAuras(f)
+    if not f.token then return end
+    f:Hide();f:ClearAllPoints()
+    f.token=nil;f.host=nil;f.nativePlate=nil;f.hostGUID=nil
+    f.auraHost=nil;f.auraOffset=nil;f.checkRes=nil;f.enemyGUID=nil;f.resHint=nil;f.onPlate=false
+end
 function UI.releasePlate(token)
+    for _,f in ipairs(shared.platePool) do
+        if not token or token==f.token then UI.clearPlateAuras(f) end
+    end
     for p,f in pairs(live) do if not token or token==f.token then release(p) end end
 end
 local function category(u)
-    if UI.classification(u)=="worldboss" then return 4 end
+    local rank=UI.classification(u)
+    if rank=="worldboss" then return 4,rank end
     local reaction=UnitReaction and UnitReaction("player",u)
-    if reaction==4 then return 3 end
-    return UnitCanAttack("player",u) and 1 or 2
+    if reaction==4 then return 3,rank end
+    return UnitCanAttack("player",u) and 1 or 2,rank
 end
 local function tint(t,color,alpha)
     local a=palette[color]
@@ -428,7 +438,8 @@ local function cast(f,u,c,now,demo,pd)
     f.ends=now+left;f.span=span;f.channel=channel
 end
 local demoHealth={.85,.43,.65,1}
-local function draw(f,u,c,k,now,demo,p)
+local demoRank={boss="worldboss",rare="rare",rareelite="rareelite",elite="elite",minor="minus"}
+local function draw(f,u,c,k,now,demo,p,classification)
     local guid=not demo and UnitGUID(u) or k
     local fresh=f.guid~=guid or f.token~=u
     if fresh then
@@ -454,42 +465,63 @@ local function draw(f,u,c,k,now,demo,p)
         elseif UnitThreatSituation then threat=UnitThreatSituation("player",u) end
     end
     local danger=threat and threat>=2
-    local color=c.low>0 and hp*100<=max*c.low and c.lowTint or danger and c.aggro or threat==1 and c.rising or c.color
+    local colors=shared.db.hud.rankHealth
     local ink=palette[c.ink][2]
     local w,h,z=c.width,c.height,c.fontSize
-    if changed or now>=f.identityDue then
+    if changed or now>=f.identityDue or target~=f.selected or classification~=f.classification
+        or demo and f.rankSample~=UI.rankSample then
+        f.classification=classification;f.rankSample=UI.rankSample
         local name=demo and samples[k] or UnitName(u)
         if not name or name=="" then return false end
         f.identityDue=now+1.5+f.phase
-        local level=UI.enemyLevel(u,c,demo,not full)
+        local icons=shared.db.hud.enemyIcons
+        local rank=classification
         if demo then
-            local tag=UI.rankLabel(k==4 and "worldboss" or k==1 and "elite" or "normal",c,not full)
-            level=c.level and ((full and "Lv " or "")..(k==4 and "??" or "17"..(full and c.delta and " (+3)" or ""))) or ""
+            rank=k==4 and "worldboss" or k==1 and "elite" or "normal"
+            if UI.rankSample then rank=demoRank[UI.rankSample] or "normal" end
+        end
+        local eligible=icons.enabled and icons.plates and (k==1 or k==4 or k==3 and icons.neutral)
+            and (not icons.selectedOnly or target)
+        local kind=eligible and UI.enemyKind(u,rank,guid,demo,icons) or nil
+        f.healthTint=bar and colors.enabled and colors.plates and (k==1 or k==4 or k==3 and colors.neutral)
+            and (not colors.selectedOnly or target) and UI.rankHealth(u,rank,guid,demo,colors) or nil
+        local dy=bar and z+4+c.nameGap+c.frameSize or (z+4-h)/2
+        local iconSize=math.min(icons.size,z+4+c.nameGap)
+        local pad=UI.rankIcon(f,kind,icons,icons.side==2 and w-iconSize or 0,dy-(z+4-iconSize)/2,iconSize,changed)
+        local noTag=pad>0 and icons.iconsOnly
+        local level=UI.enemyLevel(u,c,demo,not full,nil,nil,rank,noTag)
+        if demo then
+            local tag=noTag and "" or UI.rankLabel(rank,c,not full)
+            level=c.level and ((full and "Lv " or "")..(rank=="worldboss" and "??" or "17"..(full and c.delta and " (+3)" or ""))) or ""
             if tag~="" then level=level..(level~="" and " " or "")..tag end
         end
-        if changed or level~=f.sourceLabel then
+        if changed or level~=f.sourceLabel or pad~=f.rankPad then
+            f.rankPad=pad
+            local room=w-pad
             local function width(str)
                 return #str:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")*math.max(9,z-2)*.61+2
             end
             f.sourceLabel=level
-            if width(level)>w*.58 then
+            if width(level)>room*.58 then
                 level=level:gsub("Lv ",""):gsub(" %([+-]%d+%)",""):gsub("Rare elite","Rare+")
             end
-            if width(level)>w*.62 then level=level:match("|r (|c.+)") or level end
-            local size=math.min(w*.68,width(level))
-            local dy=bar and z+4+c.nameGap+c.frameSize or (z+4-h)/2
-            anchor(f.name,"TOPLEFT",0,dy,w-size,z+4)
-            anchor(f.level,"TOPRIGHT",0,dy,size,z+4)
+            if width(level)>room*.62 then level=level:match("|r (|c.+)") or level end
+            local size=math.min(room*.68,width(level))
+            anchor(f.name,"TOPLEFT",icons.side==1 and pad or 0,dy,room-size,z+4)
+            anchor(f.level,"TOPRIGHT",icons.side==2 and -pad or 0,dy,size,z+4)
             f.level:SetText(level);f.levelText=level
         end
         f.unitName=name
     end
+    local color=(not f.healthTint or colors.low) and c.low>0 and hp*100<=max*c.low and c.lowTint
+        or (not f.healthTint or colors.threat) and (danger and c.aggro or threat==1 and c.rising)
+        or f.healthTint or c.color
     if changed or f.displayName~=f.unitName or (not bar and color~=f.color) then
         f.name:SetText((bar and ink or palette[color][2])..f.unitName.."|r")
         f.displayName=f.unitName
     end
     if reset or color~=f.color then
-        if c.style==2 then paint(f.hp,palette[color][3],palette[color][4],palette[color][5],.95)
+        if UI.themeBars or c.style==2 then paint(f.hp,palette[color][3],palette[color][4],palette[color][5],.95)
         else
             if f.hp.SetVertexColor then f.hp:SetVertexColor(1,1,1,1) end
             tint(f.hp,color,c.style==3 and .48 or .9)
@@ -501,7 +533,7 @@ local function draw(f,u,c,k,now,demo,p)
     end
     if changed or danger~=f.danger then
         f.warning:SetText(palette[c.aggro][2]..(full and "AGGRO" or "!").."|r")
-        show(f.warning,danger);f.danger=danger
+        show(f.warning,danger and c.aggroText~=false);f.danger=danger
     end
     if health then
         f.hpLast=hp;f.maxLast=max
@@ -579,7 +611,8 @@ function UI.nextKey()
     key:SetAttribute("macrotext","/cleartarget [harm,dead]\n/targetenemy [noexists]")
 end
 local previousTarget,deadGUID,deadline,marked
-function EchoLedgerTargetDied(guid)
+function EchoLedgerTargetDied(guid,name)
+    if UI.bossDeath then UI.bossDeath(guid,name) end
     local set=shared.db and shared.db.hud and shared.db.hud.nameplates
     if not set or not set.enabled or set.priority==1 or not guid then return end
     if guid~=deadGUID and (guid==previousTarget or guid==UnitGUID("target")) and not (UnitIsPlayer and UnitIsPlayer("target")) then
@@ -633,21 +666,25 @@ local function suggest(set,now)
         marked.nextTag:Show()
     end
 end
-function UI.drawPlates(now)
+function UI.drawPlates(now,collect)
     local set=shared.db.hud.nameplates
     epoch=epoch+1
-    if set.enabled and C_NamePlate and C_NamePlate.GetNamePlateForUnit then
+    if (set.enabled or collect) and C_NamePlate and C_NamePlate.GetNamePlateForUnit then
         for u in pairs(shared.tokens) do
             local p=C_NamePlate.GetNamePlateForUnit(u)
             if not p or not p:IsVisible() or not UnitExists(u) then
-                shared.tokens[u]=nil
-            elseif not (UnitIsPlayer and UnitIsPlayer(u)) and (p.GetChildren or p.GetRegions) then
-                local k=category(u)
+                shared.tokens[u]=nil;shared.auraDirty[u]=nil
+            else
+                -- Pass the validated native frame to the aura sweep, even with custom bars off.
+                shared.tokens[u]=collect and p or true
+            end
+            if set.enabled and shared.tokens[u] and not (UnitIsPlayer and UnitIsPlayer(u)) and (p.GetChildren or p.GetRegions) then
+                local k,classification=category(u)
                 local c=set[k]
                 if c.enabled then
                     local f=live[p] or table.remove(pool) or build()
                     live[p]=f;f.plate=p
-                    local ok,shown=pcall(draw,f,u,c,k,now,false,p)
+                    local ok,shown=pcall(draw,f,u,c,k,now,false,p,classification)
                     if ok and shown then f.epoch=epoch
                     elseif not ok then UI.reportPlateError(shown) end
                 end

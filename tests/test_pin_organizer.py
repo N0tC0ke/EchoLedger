@@ -37,7 +37,7 @@ click(bag.tabs[2]);assert(slots[1].hidden and slots[2].hidden and not slots[3].h
 click(bag.tabs[1]);assert(slots[1].hidden and slots[2].hidden and not slots[3].hidden)
 click(bag.tabs[7]);assert(not slots[1].hidden and slots[3].hidden)
 click(bag.tabs[6]);assert(not slots[1].hidden and not slots[3].hidden)
-click(bag.tabs[8]);assert(not p.hidden)
+cmd("pins");assert(not p.hidden)
 ids[1]=115;ids[2]=115
 click(p.rows[1].item)
 assert(not EchoLedgerFights.meter.favoriteItems[115])

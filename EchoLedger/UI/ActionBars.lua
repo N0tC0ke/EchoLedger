@@ -23,8 +23,9 @@ local bindTotem=shared.bindTotem
 do
     local fading,glowing={},{}
     local function brightness(left,span)
+        if left<=0 then return 1 end
         local c=shared.db.hud.cooldownFx
-        local p=1-clamp(left/span,0,1)
+        local p=left>=span and 0 or 1-left/span
         if c.curve==2 then p=p*p*(3-2*p)
         elseif c.curve==3 then p=p*p
         elseif c.curve==4 then p=p<1 and 0 or 1
@@ -85,12 +86,17 @@ do
         paintIcon(b,left)
         if glowing[b] then glow(b,now) end
     end
+    local nextFade=0
     function UI.fadeIcons()
         if not next(fading) and not next(glowing) then return end
         local now=GetTime()
+        -- Animate shading independently of the frame rate. Gameplay events
+        -- and readiness still update immediately through cooldownIcon.
+        if now<nextFade and nextFade-now<.025 then return end
+        nextFade=now+.025
+        local curve=shared.db.hud.cooldownFx.curve
         for b,finish in pairs(fading) do
             -- Instant and unshaded modes have no intermediate frames.
-            local curve=shared.db.hud.cooldownFx.curve
             if finish<=now or curve<4 then paintIcon(b,finish-now) end
             if finish<=now then fading[b]=nil end
         end

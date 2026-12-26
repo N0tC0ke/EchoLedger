@@ -301,7 +301,7 @@ local function newPart(i,k)
     else
         for j=1,f.forms and 10 or f.count do
             local b=CreateFrame("Frame",nil,f);b:EnableMouse(false);f.cells[j]=b;b.keyIndex=j
-            b.bg=fill(b,.10,.14,.19,1);b.icon=fill(b,1,1,1,1);b.icon:SetDrawLayer("BORDER")
+            b.bg=fill(b,.10,.14,.19,1);b.icon=fill(b,1,1,1,1);b.icon:SetDrawLayer("BORDER");UI.skinIcon(b,b.icon)
             if b.icon.SetTexCoord then b.icon:SetTexCoord(.07,.93,.07,.93) end
             b.value=text(b,0,0,1,"CENTER");UI.fonts[b.value]=nil
             local id=f.ids[j] or f.ids[1]
@@ -316,7 +316,7 @@ local function newPart(i,k)
         for slot=1,10 do
             local b=CreateFrame("Frame",nil,f);b.command=slot;b.keyIndex=10+slot;f.commands[slot]=b
             b:EnableMouse(false);b.bg=fill(b,.09,.13,.18,1)
-            b.icon=fill(b,1,1,1,1);b.icon:SetDrawLayer("BORDER")
+            b.icon=fill(b,1,1,1,1);b.icon:SetDrawLayer("BORDER");UI.skinIcon(b,b.icon)
             b.strip=rect(b,0,0,1,2,.25,1,.65,1);b.strip:SetDrawLayer("ARTWORK")
             b.value=text(b,0,0,1,"CENTER");UI.fonts[b.value]=nil
         end
@@ -406,6 +406,7 @@ arrange=function(f,c,demo)
         h=h+size+3
     end
     f:SetSize(w,h);place(f);f:SetAlpha(c.opacity/100)
+    if not UI.skinPanel(f,.94,"header") then f.bg:SetTexture(.025,.048,.075,.94) end
     f:SetFrameStrata(demo and "HIGH" or "MEDIUM")
     f:EnableMouse(demo);f:EnableMouseWheel(demo)
     f.edge:SetSize(2,h);f.edge:SetTexture(a[3],a[4],a[5],1)
@@ -457,8 +458,8 @@ paint=function(f,now)
             f.fill:SetWidth(math.max(1,(c.width-6)*clamp(amount/math.max(1,cap),0,1)))
             setLabel(f.value,title.." "..number(amount).." / "..number(cap))
         end
-        if f.barTint~=a then
-            f.barTint=a;f.fill:SetTexture(a[3]*.56,a[4]*.56,a[5]*.56,.95)
+        if f.barTint~=a or f.barSkin~=UI.themeBars then
+            f.barSkin=UI.themeBars;f.barTint=a;UI.paint(f.fill,a[3]*.56,a[4]*.56,a[5]*.56,.95)
         end
         visibleIf(f,true);return
     end
@@ -529,7 +530,8 @@ paint=function(f,now)
             visibleIf(b.icon,art);setLabel(b.value,value)
             if b.lit~=lit or b.tint~=a then
                 b.lit=lit;b.tint=a
-                if lit then b.bg:SetTexture(a[3],a[4],a[5],.65) else b.bg:SetTexture(.09,.13,.18,1) end
+                local base=UI.chromeColor("control")
+                if lit then b.bg:SetTexture(a[3],a[4],a[5],.65) else b.bg:SetTexture(base[1],base[2],base[3],1) end
             end
             visibleIf(b,true)
             if n==f.count then break end

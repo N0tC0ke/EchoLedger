@@ -25,7 +25,8 @@ local shortcuts={
     {"MainMenuMicroButton","Game menu","INV_Gizmo_02"},
     {"HelpMicroButton","Help","INV_Misc_QuestionMark"},
     {"MainMenuBarBackpackButton","Inventory","INV_Misc_Bag_08"},
-    {"EchoLedgerGroupShortcut","Party & Raid","INV_BannerPVP_01"}
+    {"EchoLedgerGroupShortcut","Party & Raid","INV_BannerPVP_01"},
+    {"EchoLedgerAstralShortcut","Astral","Spell_Arcane_PortalDalaran"}
 }
 UI.shortcuts=shortcuts
 for i,s in ipairs(shortcuts) do table.insert(UI.lookTargets,{"menu"..i,s[2],"Menu"}) end
@@ -55,7 +56,7 @@ function UI.writeTileStyle(h,i,v)
     h.surfaces["menu"..i]=copy(v.look)
 end
 local tiles={}
-local captions={"Character","Spells","Talents","Feats","Quests","Social","Echoes","Dungeons","Tools","Menu","Help","Bags","Party"}
+local captions={"Character","Spells","Talents","Feats","Quests","Social","Echoes","Dungeons","Tools","Menu","Help","Bags","Party","Astral"}
 local function nativeCharacter()
     if ToggleCharacter then ToggleCharacter("PaperDollFrame")
     elseif CharacterFrame then
@@ -71,7 +72,8 @@ end
 function UI.sheetStyle(f,c)
     local bg=({{.017,.031,.052},{.062,.026,.097},{.016,.068,.064},{.035,.035,.038},{.085,.045,.02},{.02,.067,.095},{.095,.019,.036}})[c.skin]
     local tone=palette[c.accent-1] or palette[shared.db.hud.accent]
-    f.bg:SetTexture(bg[1],bg[2],bg[3],c.opacity/100)
+    UI.motionHost(f,"windows",f.bg)
+    if not UI.skinPanel(f,c.opacity/100) then f.bg:SetTexture(bg[1],bg[2],bg[3],c.opacity/100) end
     f.edge:SetTexture(tone[3],tone[4],tone[5]);f.edge:SetWidth(c.width)
     if not f.sizing then
         f:SetSize(c.width,c.height)
@@ -123,7 +125,7 @@ function UI.initRecords()
         elseif AchievementMicroButton then AchievementMicroButton:Click() end
     end
     local function control(parent,name,x,y,w,fn)
-        local b=button(parent,x,y,w,fn);b.bg=fill(b,.05,.1,.15);caption(b,name)
+        local b=button(parent,x,y,w,fn);b.bg=UI.chromeFill(b,"control");caption(b,name)
         return b
     end
     local function add(g,name,value,done,ratio,desc,icon)
@@ -199,7 +201,7 @@ function UI.initRecords()
             local k=i+f.offset;local row=f.groups[k];show(b,row)
             if row then
                 b.index=k;caption(b,(k==f.group and shared.mint or muted)..row.name)
-                b.bg:SetTexture(.04,k==f.group and .21 or .085,.13,1)
+                UI.chrome(b.bg,k==f.group and "selected" or "control")
             end
         end
         for i,b in ipairs(f.rows) do
@@ -237,7 +239,7 @@ function UI.initRecords()
         f:SetMovable(true);f:EnableMouse(true);f:RegisterForDrag("LeftButton")
         f:SetScript("OnDragStart",function(self) self:StartMoving() end)
         f:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
-        fill(f,.014,.028,.05,1);rect(f,0,0,790,2,.34,.83,.78)
+        UI.chromeFill(f,"panel");UI.chromeBand(f,0,"accent")
         f.tabs={};f.rail={};f.rows={}
         for i,name in ipairs(tabs) do
             local b=control(f,name,12+(i-1)*132,11,128,function() choose(i) end)
@@ -250,7 +252,7 @@ function UI.initRecords()
         f.filter=control(f,"All",682,46,94,function() f.only=not f.only;f.page=1;draw() end)
         local search=CreateFrame("EditBox",nil,f);f.search=search;search:SetAutoFocus(false)
         search:SetPoint("TOPLEFT",12,-45);search:SetSize(198,25);search:SetFontObject(GameFontHighlightSmall)
-        fill(search,.064,.11,.17)
+        UI.chromeFill(search,"field")
         local hint=text(f,19,49,188);hint:SetText(muted.."Filter this category")
         search:SetScript("OnTextChanged",function(self)
             show(hint,(self:GetText() or "")=="");f.page=1;if f.groups then draw() end
@@ -267,7 +269,7 @@ function UI.initRecords()
         end
         for i=1,9 do
             local b=CreateFrame("Frame",nil,f);f.rows[i]=b
-            b:SetPoint("TOPLEFT",225,-78-(i-1)*46);b:SetSize(551,43);fill(b,.036,.071,.11)
+            b:SetPoint("TOPLEFT",225,-78-(i-1)*46);b:SetSize(551,43);UI.chromeFill(b,"row")
             b.icon=rect(b,5,4,34,34,1,1,1);b.icon:SetDrawLayer("ARTWORK")
             b.name=text(b,49,3,358);b.desc=text(b,49,21,496);b.value=text(b,403,4,139,"RIGHT")
             b.bar=rect(b,5,40,1,2,.3,.85,.82);b.bar:SetDrawLayer("ARTWORK")

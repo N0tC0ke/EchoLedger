@@ -58,7 +58,7 @@ function UI.schoolRows(s,selected)
             local name,paint=schoolLabel(mask)
             row={name=selected and r.name or name,kind=selected and r.kind or "Damage school",
                 icon=selected and r.icon or nil,n=0,hits=0,extra=0,mask=mask,paint=paint,
-                sourceName=selected and name or nil,schools=mask~=0 and {[mask]=amount} or nil}
+                sourceName=selected and name or nil,spellId=selected and r.spellId or nil,schools=mask~=0 and {[mask]=amount} or nil}
             rows[id]=row
         end
         row.n=row.n+amount
@@ -130,15 +130,46 @@ function UI.elementTip(r)
     if known>0 and known<r.n then GameTooltip:AddLine("Unclassified   "..(r.n-known),.65,.72,.8) end
 end
 end
+-- Resolve only the hovered source. Spell IDs are metadata, never part of damage totals.
+local function sourceTip(r)
+    if not shared.db.meter.descriptions or r.unknown or r.kind=="Damage school" then
+        GameTooltip:SetText(r.name);return
+    end
+    if r.name=="Auto attack" or r.name=="Pet / Auto attack" or r.name=="Melee" then
+        GameTooltip:SetText(r.name)
+        local text=r.kind=="Incoming" and "Physical damage from enemy melee swings."
+            or (r.kind=="Pet / totem" or r.name=="Pet / Auto attack") and "Automatic melee swings by your companion."
+            or "Automatic melee swings with your equipped weapons. Weapon speed and haste affect the swing interval."
+        GameTooltip:AddLine(text,1,.82,.4,true)
+        return
+    end
+    local id=tonumber(r.spellId)
+    if not id and GetSpellLink and r.kind~="Event" then
+        local ok,link=pcall(GetSpellLink,(r.name:gsub("^Pet / ","")))
+        if ok and type(link)=="string" then id=tonumber(link:match("spell:(%d+)")) end
+    end
+    if id and r.kind=="Echo" and UI.field and UI.field.read then
+        local desc=UI.field.read("EchoCatalog","Description",id,1)
+        if type(desc)=="string" and desc~="" then
+            GameTooltip:SetText(r.name)
+            GameTooltip:AddLine("Base effect (1 stack)",.65,.83,1)
+            GameTooltip:AddLine(desc,1,.82,.4,true)
+            return
+        end
+    end
+    UI.spellTip(id,r.name)
+end
 local function clearMeterTip(row)
+    row.tipName=nil
     if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
 end
 local function tooltip(row)
-    if not UI.tips("meter") then return end
+    if not UI.tips("meter") then clearMeterTip(row);return end
     local r=row.data
     if not r then return end
     GameTooltip:SetOwner(row,"ANCHOR_LEFT")
-    GameTooltip:SetText(r.name)
+    row.tipName,row.tipId,row.tipDue=r.name,r.spellId,GetTime()+.32
+    sourceTip(r)
     if shared.db.mode==7 then
         if r.kind=="Trigger" then
             GameTooltip:AddLine("Echo damage  "..r.n.."   Procs  "..(r.triggers>0 and r.triggers or "-"),1,1,1)
@@ -327,7 +358,7 @@ local function makeGuide(owner)
     local g=CreateFrame("Frame",nil,owner)
     g:SetFrameStrata("DIALOG");g:SetFrameLevel(owner:GetFrameLevel()+50)
     g:SetSize(418,314);g:SetClampedToScreen(true);g:EnableMouse(true)
-    fill(g,.019,.035,.057,.99)
+    UI.chromeFill(g,"panel")
     rect(g,0,0,418,2,.34,.86,.75)
     local function label(p,x,y,w,s)
         local t=text(p,x,y,w,"LEFT","GameFontNormal")
@@ -352,7 +383,7 @@ local function makeGuide(owner)
         local page=guidePages[i]
         self.note:SetText(muted..page[2])
         for j,t in ipairs(self.tabs) do
-            t.bg:SetTexture(.06,i==j and .26 or .10,i==j and .27 or .14,1)
+            UI.chrome(t.bg,i==j and "selected" or "control")
             caption(t,(i==j and shared.mint or muted)..guidePages[j][1],guidePages[j][1].." shortcuts")
         end
         for j,pair in ipairs(self.rows) do
@@ -403,15 +434,15 @@ local function buildMeter()
         t:SetScript("OnDragStop",function() UI.finishMove(f) end)
         UI.bindSelect(t,"meter")
         f.tabs[i]=t
-        t.selected=fill(t,.079,.225,.258,.95)
+        t.selected=UI.chromeFill(t,"selected")
         t.line=rect(t,0,21,60,2,.38,.96,.80)
     end
     f.back=button(b,5,0,55,function() f.schoolView=nil;f.echoView=nil;shared.scroll=0;shared.refresh() end,true)
-    f.back:SetHeight(18);fill(f.back,.045,.18,.21)
+    f.back:SetHeight(18);UI.chromeFill(f.back,"control")
     caption(f.back,shared.mint.."< Back","All elements")
     local header=CreateFrame("Frame",nil,b);f.echoHeader=header
     header:SetPoint("TOPLEFT",7,-19);header:SetPoint("TOPRIGHT",-7,-19);header:SetHeight(19)
-    fill(header,.063,.10,.138,1)
+    UI.chromeFill(header,"header")
     f.echoSource=text(header,6,0,90)
     for i,name in ipairs({"Damage","Procs","% total"}) do
         local label=text(header,0,0,58,"RIGHT")
@@ -425,7 +456,7 @@ local function buildMeter()
     f.report=button(b,5,0,55,function() UI.openReport() end,true)
     f.report:SetHeight(18)
     caption(f.report,shared.mint.."Report","Combat reports","Browse stages and draft a chat summary.")
-    fill(f.report,.045,.18,.21)
+    UI.chromeFill(f.report,"control")
     local function tool(x,w,action,right,kind,tip,hint)
         local t=kind and UI.iconButton(b,0,0,w,kind,action,tip,hint) or button(b,0,0,w,action)
         t:ClearAllPoints()
@@ -511,7 +542,7 @@ function UI.echoList(s,history)
         if r.n<=0 and (r.triggers or 0)<=0 then return end
         local row=byKey[key]
         if not row then
-            row={echoKey=key,name=r.name,kind="Echo",icon=r.icon,n=0,hits=0,extra=0}
+            row={echoKey=key,spellId=r.spellId or tonumber(key:sub(2)),name=r.name,kind="Echo",icon=r.icon,n=0,hits=0,extra=0}
             list[#list+1]=row;byKey[key]=row
         end
         row.n=row.n+r.n;row.hits=row.hits+r.hits;row.extra=row.extra+r.extra
@@ -536,8 +567,9 @@ function UI.echoList(s,history)
         for key,r in pairs(cache.rows) do include(key,r) end
     end
     if s~=history then
+        if s.echoDamageTotal then all=all+s.echoDamageTotal end
         for key,r in pairs(s.rows[1]) do
-            all=all+r.n
+            if not s.echoDamageTotal then all=all+r.n end
             if r.kind=="Echo" then include(key,r) end
         end
     end
@@ -546,14 +578,14 @@ function UI.echoList(s,history)
         if not selected then return {},0,0,0 end
         list={}
         local damage,procs=selected.n,selected.triggers or 0
-        local function source(name,n,count,unknown)
+        local function source(name,n,count,unknown,id)
             if n<=0 and count<=0 then return end
-            list[#list+1]={name=name,n=n,triggers=count,kind="Trigger",estimated=not unknown,
+            list[#list+1]={name=name,n=n,triggers=count,kind="Trigger",spellId=id,estimated=not unknown,
                 unknown=unknown,hits=0,extra=0,icon=unknown and selected.icon or nil}
         end
         for name,x in pairs(selected.links or {}) do
             local n,count=x.damage or 0,x.triggers or 0
-            source(name,n,count)
+            source(name,n,count,false,x.spellId)
             damage=damage-n;procs=procs-count
         end
         source("Unattributed",math.max(0,damage),math.max(0,procs),true)
@@ -639,24 +671,38 @@ shared.refresh=function(periodic)
     local active=current and not current.stop and current or nil
     local sourceMode=mode>=6 and 1 or mode
     local revision=active and mode~=5 and active[revisions[sourceMode]]
+    local totals=UI.data().total
     local view=f.rendered
     if periodic and view and not UI.saved and not f.sizing and view.mode==mode and view.overall==shared.db.overall
         and view.width==f:GetWidth() and view.height==f:GetHeight() and view.mini==f.cfg.mini
-        and view.totalSet==UI.data().total and view.fights==UI.data().total.fights and view.active==active
-        and view.source==UI.data().total.rows[sourceMode] then
+        and view.totalSet==totals and view.fights==totals.fights and view.active==active
+        and view.source==totals.rows[sourceMode] then
         if not active then return end
+        if mode==5 and view.threat then
+            local same=true
+            for i=2,16 do
+                if active.roles[i]~=view.threat[i] then same=false;break end
+            end
+            if same then
+                if not f.cfg.mini then
+                    local seconds=math.max(0,GetTime()-view.origin)
+                    setLabel(f.summary,view.threatPrefix..timeLabel(seconds).."  |cff72e7aeLIVE")
+                end
+                return
+            end
+        end
         if revision and revision==view.revision and (mode~=7 or view.procCount==active.procCount) then
             if mode~=7 then advanceMeter(f,view) end
             return
         end
     end
-    local s,live,history=readSegment(sourceMode,mode==7 and shared.meter.echoView)
+    local s,live,history=readSegment(sourceMode,mode==7 and shared.meter.echoView,mode==7)
     if UI.saved and UI.sample then s,live,history=UI.demo,false,nil end
     view=view or {}
     f.rendered=view
     view.mode=mode;view.overall=shared.db.overall;view.active=active;view.revision=revision
     view.procCount=active and active.procCount
-    view.totalSet=UI.data().total;view.fights=UI.data().total.fights;view.mini=f.cfg.mini;view.source=UI.data().total.rows[sourceMode]
+    view.totalSet=totals;view.fights=totals.fights;view.mini=f.cfg.mini;view.source=totals.rows[sourceMode]
     view.width=f:GetWidth();view.height=f:GetHeight()
     local width=f:GetWidth()-14
     if f.wrapTabs~=(f:GetWidth()<438 and not f.cfg.mini) or f.echoMode~=(mode==7) then arrangeRows(f) end
@@ -668,6 +714,11 @@ shared.refresh=function(periodic)
         list={}
         local r=s.roles
         local cur=live and EchoLedgerCurrentFight().roles
+        if cur then
+            view.threat=view.threat or {}
+            for i=2,16 do view.threat[i]=cur[i] end
+            view.origin=GetTime()-s.seconds
+        else view.threat=nil end
         local valid=cur and cur[13]>0
         summary=valid and ("Threat  "..pct(cur[14]/10)) or "No live threat"
         local function line(label,value) list[#list+1]={name=label,value=value} end
@@ -690,7 +741,7 @@ shared.refresh=function(periodic)
             data=UI.schoolRows(s,f.schoolView)
             if history then history=UI.schoolRows(history,f.schoolView) end
         end
-        if s==UI.data().total then
+        if s==totals then
             -- Post-combat scrolling, resizing and the next pull share one ranking.
             local h=historyFor(data,sourceMode)
             if not h.ordered then
@@ -729,15 +780,18 @@ shared.refresh=function(periodic)
             t.fontWidth=w
             local size=math.min(shared.db.hud.size,math.floor(w*1.65/#modes[i]))
             local path=shared.db.hud.font==1 and fontRoot.."consolab.ttf" or shared.db.hud.font==2 and "Fonts\\FRIZQT__.TTF" or "Fonts\\ARIALN.TTF"
-            if not t.label:SetFont(path,size,"") then
+            if not t.label:SetFont(UI.skinFont(path),size,"") then
                 if not t.label:SetFont("Fonts\\FRIZQT__.TTF",math.max(9,size-1),"") then t.label:SetFontObject(GameFontNormal) end
             end
         end
-        caption(t,(i==mode and shared.mint or muted)..modes[i],modes[i],period..". Right-click to switch period. Drag when unlocked.")
-        if i==mode then
-            t.selected:Show();t.line:Show()
-        else
-            t.selected:Hide();t.line:Hide()
+        if not periodic or t.meterPeriod~=period or t.meterMode~=mode then
+            t.meterPeriod=period;t.meterMode=mode
+            caption(t,(i==mode and shared.mint or muted)..modes[i],modes[i],period..". Right-click to switch period. Drag when unlocked.")
+            if i==mode then
+                t.selected:Show();t.line:Show()
+            else
+                t.selected:Hide();t.line:Hide()
+            end
         end
     end
     f.summary:SetWidth(width-57)
@@ -753,6 +807,7 @@ shared.refresh=function(periodic)
         if width>=450 and total+over>0 then detail=detail.."  "..pct(100*total/(total+over)).." effective" end
     end
     view.detail=detail
+    if mode==5 then view.threatPrefix=shared.mint..summary.."|r  "..detail.."  "..muted end
     local stamp=mode==7 and (shared.db.overall and "Overall" or live and "Live" or "Last") or timeLabel(s.seconds)..(live and "  |cff72e7aeLIVE" or "")
     setLabel(f.summary,(UI.saved and UI.sample and gold.."Sample|r " or "")..shared.mint..summary.."|r  "..detail.."  "..muted..stamp)
     shared.scroll=math.min(shared.scroll,math.max(0,numRows-count))
@@ -785,7 +840,8 @@ shared.refresh=function(periodic)
                     if row.fillWidth~=w then row.fillWidth=w;row.bar:SetWidth(w) end
                     local alpha=(c.barAlpha or 78)/100
                     if not periodic or row.fillR~=color[1] or row.fillG~=color[2] or row.fillB~=color[3]
-                        or row.fillAlpha~=alpha or row.finish~=shared.db.hud.texture then
+                        or row.fillAlpha~=alpha or row.finish~=shared.db.hud.texture or row.skin~=UI.themeBars then
+                        row.skin=UI.themeBars
                         UI.paint(row.bar,color[1],color[2],color[3],alpha)
                         row.fillR,row.fillG,row.fillB=color[1],color[2],color[3]
                         row.fillAlpha,row.finish=alpha,shared.db.hud.texture
@@ -810,7 +866,8 @@ shared.refresh=function(periodic)
                 else setLabel(row.rate,number(r.n*rate)) end
                 local efficiency=mode==2 and shared.db.hud.healFX.efficiency
                 setLabel(row.value,(efficiency and shared.mint or gold)..pct(100*r.n/math.max(1,efficiency and r.n+r.extra or allDamage or total)))
-                if GameTooltip:IsOwned(row) then tooltip(row) end
+                if GameTooltip:IsOwned(row) and (not periodic or row.tipName~=r.name or row.tipId~=r.spellId
+                    or GetTime()>=(row.tipDue or 0)) then tooltip(row) end
             end
         elseif row:IsShown() then
             UI.elements(row,nil);row.data=nil;row:Hide()

@@ -46,6 +46,11 @@ local function newTile(i,s)
         or i==8 and function(_,mouse) UI.dungeonClick(mouse) end
         or i==12 and function() UI.toggleBags() end
         or i==13 and function() UI.toggleGroup() end
+        or i==14 and function(_,mouse)
+            if mouse=="RightButton" then UI.openAstral("portals")
+            elseif EchoLedgerAstral and EchoLedgerAstral:IsShown() then EchoLedgerAstral:Hide()
+            else UI.openAstral() end
+        end
     local b=CreateFrame("Button",nil,UIParent,not direct and "SecureActionButtonTemplate" or nil)
     UI.hudRoots[b]="Menu "..i
     if direct then b:SetScript("OnClick",direct) end
@@ -56,6 +61,7 @@ local function newTile(i,s)
         UI.hover(f,true)
         if UI.tips("menu"..i) then
             GameTooltip:SetOwner(self,"ANCHOR_TOP");GameTooltip:SetText(s[2])
+            if i==14 then GameTooltip:AddLine("Left-click to toggle Astral. Right-click for Portals.",.7,.85,1) end
             if i==8 then GameTooltip:AddLine("Left-click for Finder. Right-click for Ledger dungeons.",.7,.85,1) end
             GameTooltip:Show()
         end
@@ -136,7 +142,7 @@ local function menu(force)
     local rows,layout={},{}
     local gap=c.gap*c.scale
     for i,s in ipairs(shortcuts) do
-        if (UI.peek or (on and not c.muted[i])) and (_G[s[1]] or i==8 or i==10 or i==3 or i==13) then
+        if (UI.peek or (on and not c.muted[i])) and (_G[s[1]] or i==8 or i==10 or i==3 or i==13 or i==14) then
             local opt=UI.tileOptions(c,i)
             local w=opt.style==2 and opt.size or math.max(opt.width,opt.style==1 and opt.size or 1)
             local h=opt.style==1 and opt.size+opt.labelSize+7 or opt.style==3 and math.max(opt.textHeight,opt.labelSize+6) or opt.size
@@ -186,7 +192,8 @@ local function menu(force)
             f.title:SetText((ink and ink[2] or UI.buttonColor or opt.colored and tint[2] or "|cffffffff")..captions[i].."|r")
             if f.icon.SetTexCoord then local z=opt.crop/100;f.icon:SetTexCoord(z,1-z,z,1-z) end
             UI.previewTag(f,not on or c.muted[i])
-            f.back:SetTexture(.035,.058,.086,.98)
+            local base=UI.chromeColor("row")
+            f.back:SetTexture(base[1],base[2],base[3],.98)
             f.icon:ClearAllPoints();f.icon:SetPoint("TOP",0,-3);f.icon:SetSize(size-6,size-6)
             f.title:ClearAllPoints()
             if opt.style==3 then f.title:SetPoint("CENTER",0,1) else f.title:SetPoint("BOTTOM",0,2) end

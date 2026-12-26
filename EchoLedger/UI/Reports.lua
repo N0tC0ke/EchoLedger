@@ -95,8 +95,8 @@ local function plot(f,r,list,sum)
         b:ClearAllPoints();b:SetPoint("TOPLEFT",16+left,-152)
         b:SetSize(width,80)
         b.fill:SetSize(math.max(1,width-2),math.max(1,76*b.rate/top))
-        if b.stage and b.stage.boss then b.fill:SetTexture(.91,.64,.23,.95)
-        else b.fill:SetTexture(c[1],c[2],c[3],i==at and 1 or .69) end
+        if b.stage and b.stage.boss then UI.paint(b.fill,.91,.64,.23,.95)
+        else UI.paint(b.fill,c[1],c[2],c[3],i==at and 1 or .69) end
         show(b.fill,b.amount>0);b:Show()
     end
     f.mean:ClearAllPoints();f.mean:SetPoint("TOPLEFT",f,"TOPLEFT",16,-232+76*avg/top)
@@ -194,7 +194,7 @@ local function draw()
             b.duration:SetText(timeLabel(s.seconds))
             b.amount:SetText(number(s[k]));b.rate:SetText(per(s,k))
             local c=colors[f.mode]
-            if s.boss then b.bar:SetTexture(.78,.45,.12,.8) else b.bar:SetTexture(c[1],c[2],c[3],.8) end
+            if s.boss then UI.paint(b.bar,.78,.45,.12,.8) else UI.paint(b.bar,c[1],c[2],c[3],.8) end
             b.bar:SetWidth(math.max(1,551*s[k]/math.max(1,peak)))
             if s[k]==0 then b.bar:Hide() else b.bar:Show() end
             b.line=message(label,s);b:Show()
@@ -204,7 +204,7 @@ local function draw()
             b.name:SetText(muted.."  #"..#list.."  |r"..a.name)
             b.duration:SetText(share);b.amount:SetText(number(a.value))
             b.rate:SetText(number(a.value/EchoLedgerRateSeconds(last.seconds)))
-            b.bar:SetTexture(.13,.36,.39,.66)
+            UI.paint(b.bar,.13,.36,.39,.66)
             b.bar:SetWidth(math.max(1,551*a.value/math.max(1,last.damage)));b.bar:Show()
             b.line="EchoLedger • "..stageName(last).." • "..a.name.." • "..number(a.value).." damage ("..share..")"
             b:Show()
@@ -243,7 +243,7 @@ function UI.openReport()
         f:SetScript("OnDragStart",function(self) self:StartMoving() end)
         f:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
         if UISpecialFrames then table.insert(UISpecialFrames,"EchoLedgerCombatReport") end
-        fill(f,.015,.029,.048,.99);rect(f,0,0,583,2,.22,.85,.73)
+        UI.chromeFill(f,"panel");UI.chromeBand(f,0,"accent")
         f.title=text(f,16,13,253,"LEFT","GameFontNormal");f.when=text(f,270,13,114,"RIGHT")
         f.older=button(f,395,10,75,function() nav(1) end);caption(f.older,"< Older")
         f.newer=button(f,471,10,71,function() nav(-1) end);caption(f.newer,"Newer >")
@@ -252,7 +252,7 @@ function UI.openReport()
         f.metrics={}
         for i=1,4 do
             local b=button(f,16+(i-1)*139,65,134,function() f.mode=i;draw() end)
-            b:SetHeight(50);fill(b,.046,.09,.133)
+            b:SetHeight(50);UI.chromeFill(b,"control")
             b.name=text(b,6,5,122);b.stat=text(b,6,24,124,"LEFT","GameFontNormal")
             b.line=rect(b,0,48,134,2,.27,.87,.75);f.metrics[i]=b
         end
@@ -265,7 +265,7 @@ function UI.openReport()
         f.rows={}
         for i=1,6 do
             local b=button(f,16,282+(i-1)*33,551,paste);b:SetHeight(29)
-            fill(b,.044,.074,.11)
+            UI.chromeFill(b,"row")
             b.bar=rect(b,0,0,1,29,1,1,1);b.bar:SetDrawLayer("BORDER")
             b.name=text(b,6,5,255);b.duration=text(b,269,5,60,"RIGHT")
             b.amount=text(b,336,5,105,"RIGHT");b.rate=text(b,454,5,88,"RIGHT","GameFontNormal")

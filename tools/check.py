@@ -28,7 +28,7 @@ def sources():
     for path in files:
         if not path.is_file() or path.resolve() != path:
             raise SystemExit(f"Missing or invalid addon file {path}")
-    for name in ("Controls", "Prism", "Aurora"):
+    for name in ("Controls", "Prism", "Aurora", "Ranks", "Themes", "WildThemes", "Motion"):
         path = ADDON / (name + ".tga")
         if not path.is_file() or path.resolve() != path:
             raise SystemExit(f"Missing or invalid media {path}")

@@ -29,13 +29,13 @@ local styles={
 }
 local scopes={"Full layout","Inventory","Menu","Action bars","Totems","Cooldowns","Units","Timers","Meter","Character","Chat","Quests","XP and rep","Style","Original UI","Minimap","Torment","Groups","Nameplates"}
 local fields={
-    Groups={"party","raid","group"},Nameplates={"nameplates"},
+    Groups={"party","raid","group"},Nameplates={"nameplates","enemyIcons","rankHealth","debuffPriority"},
     Minimap={"map"},Torment={"run"},
     Inventory={"inventory"},Menu={"shortcuts"},Cooldowns={"cooldownFx","cleanTimers"},
     ["Action bars"]={"deck","bar1","bar2","bar3","bar4","bar5","bar6","edgeSnap","barGap","barsOnly"},
     Totems={"rack","totem1","totem2","totem3","totem4","totem5","totem6"},
     Units={"player","target","focus","pet","life","classHUD","petCommands","formCommands","low","healthTint","powerTint","vitalFX","healFX"},
-    Timers={"alerts","plates","watch","warning","filter","animations","flashTime","pulseSpeed","sound","auraStyle"},
+    Timers={"alerts","plates","watch","warning","filter","animations","flashTime","pulseSpeed","sound","auraStyle","buffPriority","debuffPriority"},
     Character={"order","hiddenStats"},Chat={"chat"},Quests={"quests"},["XP and rep"]={"progress"},
     Style={"buttonText","grade","saturation","brightness","contrast","red","green","blue","accent","font","size","texture","opacity","edge","minimal","snap","grid","surfaces"},
     ["Original UI"]={"original","replace","barsOnly","nativeMoves"}
@@ -170,12 +170,12 @@ function UI.presetRows(item,items)
 end
 end
 UI.modules={
-    {"Appearance","Style","Colors","Vitals","Presets","Profiles","Docking"},
+    {"Appearance","Style","Colors","Vitals","Presets","Profiles","Docking","Themes","Motion"},
     {"Units","Player","Target","Focus","Pet","Party & raid","Nameplates","Clean panels","Class tools","Life bar"},
     {"Combat","Meter","Character","Stat order","Timers","Watch list","Debuffs"},
     {"Controls","Class UI","Action bars","Cooldowns","Totems","Pet actions","Forms","Bags & menu","Inventory"},
     {"World","Minimap","Quests","XP and rep","Torment","Dungeons"},
-    {"Interface","Chat","Buffs","Original UI","Performance","HUD tools","Experimental"}
+    {"Interface","Chat","Buffs","Original UI","Performance","HUD tools","Astral","Experimental"}
 }
 function UI.buildHome()
     shared.edit.home=CreateFrame("Frame",nil,shared.edit);local home=shared.edit.home
@@ -201,7 +201,7 @@ function UI.buildHome()
         local data=categories[i]
         local card=control(home,(i-1)%2*332,44+math.floor((i-1)/2)*88,320,"",enter,group[1])
         card:SetHeight(80);home.cards[i]=card
-        card.bg:SetTexture(.053,.091,.128,1)
+        UI.chrome(card.bg,"row")
         card.label:ClearAllPoints();card.label:SetPoint("TOPLEFT",55,-19);card.label:SetWidth(163);card.label:SetJustifyH("LEFT")
         fixed(card,55,42,248,muted..data[1])
         fixed(card,285,29,18,muted..">","CENTER")
@@ -213,10 +213,13 @@ function UI.buildHome()
         end
     end
     home.quick=fixed(home,1,314,200,muted.."QUICK ACCESS")
+    home.themes=control(home,162,309,160,"Themes",function() UI.openPage("Themes") end,"Preview ten experimental HUD themes")
+    home.astral=control(home,328,309,150,"Astral guide",function() UI.openAstral() end)
+    home.astralSettings=control(home,484,309,166,"Astral settings",function() UI.openPage("Astral") end)
     for i,name in ipairs({"Action bars","Inventory","Meter","Player","Quests","Chat","Dungeons","Presets","Performance","Docking","Class UI","HUD tools"}) do
         local link=control(home,(i-1)%6*109,338+math.floor((i-1)/6)*37,106,name,function() UI.openPage(name) end)
         link:SetHeight(32);link.label:ClearAllPoints();link.label:SetPoint("CENTER")
-        link.bg:SetTexture(.067,.113,.154,1);link.quiet=true;home.links[name]=link
+        UI.chrome(link.bg,"control");link.quiet=true;home.links[name]=link
     end
     home.tools=control(home,338,0,156,"Apply + Toolbelt",function()
         if not valid() then return end
@@ -230,6 +233,7 @@ function UI.buildHome()
     home.tools:SetHeight(28);home.party:SetHeight(28)
     for _,b in ipairs({home.tools,home.party}) do b.label:ClearAllPoints();b.label:SetPoint("CENTER") end
     local keywords={
+        Astral="field guide portal tracking waypoints farm tome wishlist impact survival revive affix guard anvil engraving upgrade specs talents preview diagnostics",
         Experimental="snow rain weather density falling particles precipitation winter",
         ["HUD tools"]="native wow ui hide remove blizzard restore hud hudcheck stock beta switch all elements",
         ["Class UI"]="class presets preview quick bind skills powers warrior paladin hunter rogue priest death knight shaman mage warlock druid",
@@ -245,19 +249,19 @@ function UI.buildHome()
         Forms="druid warrior stance presence aura stealth shapeshift",
         ["Class tools"]="runes combo points energy shards pet class resource",
         Target="enemy hp health life mana resource bars height numbers",
-        Nameplates="npc enemy enemies boss mob hp health mana power bars aggro cast next kill",
+        Nameplates="npc enemy enemies boss mob hp health mana power bars aggro cast next kill rank icons badges add adds trash rare elite overlevel",
         Meter="dps hps damage healing threat procs reset",Character="stats attributes",
         Chat="world whisper channel text messages",Inventory="bags sort favorites pinned",
         ["Bags & menu"]="buttons backpack shortcuts",["Party & raid"]="friends group invite roster leave",
         Torment="soul ash shards gold currency",["XP and rep"]="experience reputation level",
         ["Action bars"]="hotbar spells skills buttons keybind hotkeys bindings",Buffs="auras debuffs icons player",
-        Debuffs="enemy target auras buffs weakness",Minimap="map coordinates calendar mail messages tracking icons zoom buttons",Presets="save load layout",
+        Debuffs="enemy target auras buffs weakness debuff priority frostbrand prio",Minimap="map zone map world atlas combat coordinates calendar mail messages tracking icons zoom buttons",Presets="save load layout",
         Profiles="character copy",Cooldowns="animation timers",["Original UI"]="hide blizzard native"
     }
     local search=CreateFrame("EditBox",nil,home);home.search=search
     search:SetSize(298,28);search:SetPoint("TOPLEFT",0,0)
     search:SetAutoFocus(false);search:SetMaxLetters(42);search:SetFontObject(GameFontHighlight)
-    search:SetTextInsets(10,6,0,0);fill(search,.056,.097,.142,1)
+    search:SetTextInsets(10,6,0,0);UI.chromeFill(search,"field")
     local hint=fixed(search,9,5,275,muted.."Search modules or terms")
     local empty=fixed(home,0,57,652,muted.."No matches. Try a shorter search.","CENTER")
     local results={}
@@ -266,7 +270,7 @@ function UI.buildHome()
     local function open(b)
         if not b.target then return end
         local target=b.target
-        clear();UI.openPage(target)
+        clear();if target=="Buff priority" then UI.openPriority(true) elseif target=="Debuff priority" then UI.openPriority() else UI.openPage(target) end
     end
     local total=0
     for _,group in ipairs(UI.modules) do total=total+#group-1 end
@@ -279,9 +283,13 @@ function UI.buildHome()
     local function filter()
         local q=(search:GetText() or ""):lower():match("^%s*(.-)%s*$")
         local idle=q==""
-        show(hint,idle);show(home.quick,idle)
+        show(hint,idle);show(home.quick,idle);show(home.themes,idle);show(home.astral,idle);show(home.astralSettings,idle)
         for _,b in pairs(home.links) do show(b,idle) end
         local matches={}
+        if q:find("prio",1,true) or q:find("frostbrand",1,true) then
+            matches[1]={name="Debuff priority",score=0,group="Enemy effects"}
+            matches[2]={name="Buff priority",score=q:find("buff",1,true) and not q:find("debuff",1,true) and -1 or 1,group="Player effects"}
+        end
         for i,g in ipairs(UI.modules) do
             show(home.cards[i],idle)
             if not idle then
@@ -305,7 +313,7 @@ function UI.buildHome()
         for i=1,n do
             local b,m=results[i],matches[i]
             b.target=m.name;caption(b,m.name,m.group.." / "..m.name);b:Show()
-            if i==1 then b.bg:SetTexture(.045,.209,.179,.98) else b.bg:SetTexture(.095,.15,.21,.97) end
+            UI.chrome(b.bg,i==1 and "selected" or "control")
         end
         show(empty,not idle and n==0)
         for i=n+1,#results do results[i].target=nil;results[i]:Hide() end
@@ -325,10 +333,11 @@ function UI.renderHome()
     show(shared.edit.home,home);show(shared.edit.main,not home);show(shared.edit.searchButton,not home)
     show(shared.edit.heading,not home);show(shared.edit.note,not home);show(shared.edit.status,not home)
     local a=palette[shared.db.hud.accent]
-    shared.edit.line:SetTexture(a[3],a[4],a[5],1)
+    local tr,tg,tb=UI.skinAccent(a)
+    shared.edit.line:SetTexture(tr,tg,tb,1)
     local free=shared.db.hud.freePlacement
     caption(shared.edit.autoAlign,free and muted.."Auto-align  Off" or shared.mint.."Auto-align  On","Snap on drop","Grid or nearby edge. Alt bypasses snapping.")
-    if free then shared.edit.autoAlign.bg:SetTexture(.072,.11,.15,1) else shared.edit.autoAlign.bg:SetTexture(.045,.22,.21,1) end
+    UI.chrome(shared.edit.autoAlign.bg,free and "control" or "selected")
     caption(shared.edit.main,shared.mint.."Home","Show all modules")
     for _,b in pairs(shared.edit.nav) do b:Hide() end
     for i,g in ipairs(UI.modules) do
@@ -337,13 +346,13 @@ function UI.renderHome()
         local group=shared.edit.groups[i]
         show(group,not home)
         group:ClearAllPoints();group:SetPoint("TOPLEFT",14,-y);group:SetHeight(24)
-        if selected then group.bg:SetTexture(.07,.20,.21,1) else group.bg:SetTexture(.061,.098,.14,1) end
+        UI.chrome(group.bg,selected and "selected" or "control")
         caption(group,(selected and shared.mint or "")..g[1],g[1])
         y=y+26
         local card=shared.edit.home.cards[i]
         if home then
             caption(card,"|cffe3eff9"..g[1],g[1])
-            for _,part in ipairs(card.icon) do part:SetTexture(a[3],a[4],a[5],1) end
+            for _,part in ipairs(card.icon) do part:SetTexture(tr,tg,tb,1) end
         end
         if selected then
             for n=2,#g do

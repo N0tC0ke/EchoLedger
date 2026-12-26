@@ -152,12 +152,16 @@ local function updateSkin(v,now)
     elseif v.progress then
         local start,duration,remaining
         local aura=k=="buff" or k=="debuff"
-        local stacks,artwork
+        local stacks,artwork,rule
         if aura then
             local query=k=="buff" and UnitBuff or UnitDebuff
             local index=f.GetID and f:GetID() or 0
             local name,_,art,count,_,d,expires,_,_,_,spell=query(UnitHasVehicleUI and UnitHasVehicleUI("player") and "vehicle" or "player",index>0 and index or i)
             stacks=count
+            if k=="buff" then
+                UI.rememberAura(true,name,spell,art,true)
+                rule=UI.priorityMatch(shared.db.hud.buffPriority,name,spell)
+            end
             if name then artwork=UI.auraArt(art,spell,name) end
             duration=d;remaining=expires and expires-now
         elseif k=="pet" and GetPetActionCooldown then start,duration=GetPetActionCooldown(i)
@@ -183,11 +187,13 @@ local function updateSkin(v,now)
             local tex=artwork or (native and native.GetTexture and native:GetTexture())
             if tex then v.art:SetTexture(tex) end
             show(v.art,tex);UI.auraChrome(v,false)
-            local timed=active and style.timers
+            UI.priorityPaint(v.box,rule,remaining,now)
+            local custom=rule and UI.priorityTime(rule,remaining)
+            local timed=active and (rule and custom~="" or not rule and style.timers)
             show(v.plate,timed);show(v.duration,timed)
             if timed then
                 local label=remaining>=3600 and math.ceil(remaining/3600).."h" or clockText(remaining)
-                v.duration:SetText(label)
+                v.duration:SetText(custom or label)
                 if v.duration.SetTextColor then
                     if remaining<=5 then v.duration:SetTextColor(1,.45,.4) else v.duration:SetTextColor(1,1,1) end
                 end
@@ -221,7 +227,7 @@ local function paintControls(force)
         -- only debuff skins on a burst, once per HUD tick.
         if changed and replacing("Buffs") then
             for _,v in pairs(skins) do
-                if v.on and v.spec.kind=="debuff" then updateSkin(v,now) end
+                if v.on and (v.spec.kind=="debuff" or v.spec.kind=="buff" and shared.db.hud.buffPriority.enabled) then updateSkin(v,now) end
             end
         end
         return

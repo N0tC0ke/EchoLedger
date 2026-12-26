@@ -84,6 +84,7 @@ function UI.refreshColors(h)
             p[2]=string.format("|cff%02x%02x%02x",hex(r),hex(g),hex(b))
         end
     end
+    UI.refreshChrome(h,palette[h.accent] or palette[1])
     local ink=palette[(h.buttonText or 1)-1]
     local color=ink and ink[2]
     if color~=UI.buttonColor then
@@ -96,6 +97,7 @@ local themes={"Flat","Satin","Gradient","Prism","Aurora"}
 local finishes={[4]="Interface\\AddOns\\EchoLedger\\Prism",[5]="Interface\\AddOns\\EchoLedger\\Aurora"}
 function UI.tint(index) return palette[(index or 1)-1] end
 local function paint(t,r,g,b,a)
+    if UI.skinBar(t,r,g,b,a) then return end
     local style=shared.db.hud and shared.db.hud.texture or 1
     if style==1 or not t.SetVertexColor then
         t:SetTexture(r,g,b,a)
@@ -176,11 +178,11 @@ function UI.makeVital(index)
         tint=1,brightness=index==8 and 65 or 100,warning=index~=8,threshold=0}
 end
 UI.vitalLayers={}
-function UI.vitalPaint(owner,t,key,i,ratio,width,r,g,b)
+function UI.vitalPaint(owner,t,key,i,ratio,width,r,g,b,rankTint)
     local config=shared.db.hud.vitalFX[key][i]
     local limit=config.threshold>0 and config.threshold or (i==1 and shared.db.hud.low or 20)
-    local warn=config.warning and ratio>0 and ratio<=limit/100
-    local tint=UI.tint(config.tint)
+    local warn=(not rankTint or shared.db.hud.rankHealth.low) and config.warning and ratio>0 and ratio<=limit/100
+    local tint=not rankTint and UI.tint(config.tint)
     if tint then r,g,b=tint[3]*.58,tint[4]*.58,tint[5]*.58 end
     if warn and i==1 then r,g,b=.71,.10,.14 elseif warn then r,g,b=.72,.34,.06 end
     local bright=config.brightness/100
@@ -346,8 +348,24 @@ end
 function UI.surface(f,key)
     local c=shared.db.hud.surfaces[key]
     local layer=f.lookLayer
+    local small=key:match("^menu%d") or key:match("^bar%d") or key=="run" or key=="progress"
+    local alpha=shared.db.hud.opacity/100
+    if key=="inventory" then alpha=shared.db.hud.inventory.opacity/100
+    elseif key=="chat" then alpha=shared.db.hud.chat.alpha/100 end
+    local minimal=f.cfg and UI.minimal(f.cfg)
+    if key=="player" or key=="target" or key=="focus" or key=="pet" or key=="life" then
+        UI.motionHost(f,"units",f.bg)
+    elseif key:match("^bar%d") then UI.motionHost(f,"bars",f.bg)
+    elseif key=="stats" or key=="meter" or key=="chat" or key=="quests" or key=="run"
+        or key=="party" or key=="raid" or key=="progress" or key=="map" then UI.motionHost(f,"panels",f.bg)
+    elseif key=="inventory" then UI.motionHost(f,"windows",f.bg) end
+    local themed=UI.skinPanel(f,minimal and .14 or alpha,small and "header" or "panel")
+    if f==shared.stats or f==shared.meter then
+        UI.skinPanel(f.head,minimal and .25 or 1,"header")
+    end
     UI.animatedPanels[f]=nil
-    if not c or c.preset==1 then
+    if themed and f.trim then for _,line in ipairs(f.trim) do line:Hide() end end
+    if themed or not c or c.preset==1 then
         if layer then layer:Hide() end
         return
     end
@@ -397,12 +415,32 @@ function UI.panelTick(dt)
         if not f.IsVisible or f:IsVisible() then UI.panelLight(f,now) end
     end
 end
+UI.astralDefaults={start=1,scale=100,tips=true,guideScale=100,playerTrail=true,trailHeight=100,trailLength=175,markers=true,autoRequest=true,
+    localOnly=false,portalSeconds=2,guideSeconds=2,wantedOnly=false,showCompleted=true,
+    showAvoid=true,capture=true,fights=60,zero=true,sort=1,resources=true,revives=true,
+    guard=true,shortcut=true,reviewOnly=false,changesOnly=false,diagnosticSeconds=2}
 local function layoutDefaults()
-    local h={accent=UI.classSpec[1],font=1,size=13,texture=1,opacity=96,edge=true,low=30,snap=8,grid=true,
+    local h={fullTheme=0,themeRims=true,themeFrames=true,themeGauges=true,themeType=true,themeAccent=true,
+        windowStyle=1,accent=UI.classSpec[1],font=1,size=13,texture=1,opacity=96,edge=true,low=30,snap=8,grid=true,
         buttonText=1,grade=1,saturation=100,brightness=100,contrast=100,red=128,green=222,blue=238,
         original={},replace=false,cleanTimers=true,nativeMoves=true,chat={enabled=false,hideOld=true,inputDocked=true,tabs=true,width=440,height=202,x=.135,y=.78,scale=1,opacity=100,spacing=0,unique=true,friendColor=1,guildColor=6,worldColor=2,theme=1,font=1,size=14,alpha=70,accent=1,fade=true,seconds=60,all=false,outline=true},
         order={},hiddenStats={},animations=true,sound=false,watch={},filter=1,
         healthTint=1,powerTint=1,pulseSpeed=10,warning=3,flashTime=16}
+    h.animateThemes=true;h.motionQuality=2;h.motionCombat=2;h.motionAdaptive=true
+    h.themeMotion={}
+    for i=1,#UI.skins do h.themeMotion[i]=UI.motionDefaults() end
+    h.astral=copy(UI.astralDefaults)
+    h.enemyIcons={enabled=true,plates=true,target=true,focus=true,neutral=false,selectedOnly=false,
+        size=16,unitSize=17,side=1,gap=3,opacity=100,iconsOnly=false,mono=false,
+        boss=true,add=true,trash=true,rare=true,rareelite=true,elite=true,minor=true,danger=false,
+        bossColor=7,addColor=8,trashColor=17,rareColor=2,rareeliteColor=14,eliteColor=3,
+        minorColor=17,dangerColor=15,levelGap=3}
+    h.buffPriority={enabled=false,rules={}}
+    h.debuffPriority={enabled=false,target=true,plates=true,nearby=false,only=false,personal=false,unknown=true,rules={}}
+    h.rankHealth={enabled=true,plates=true,target=true,focus=true,neutral=false,selectedOnly=false,
+        low=true,threat=false,boss=true,add=true,trash=true,rare=true,rareelite=true,elite=true,
+        minor=true,danger=false,levelGap=3,bossColor=15,addColor=8,trashColor=7,rareColor=2,
+        rareeliteColor=14,eliteColor=3,minorColor=17,dangerColor=5}
     h.tooltips={buffs=true,dungeons=true,editor=true}
     for _,entry in ipairs(UI.lookTargets) do
         local id=entry[1]
@@ -464,7 +502,7 @@ local function layoutDefaults()
     end
     h.classHUD.auraMode=1
     h.map=module(.92,.015)
-    defaults(h.map,{cleanButtons=true,calendar=true,mail=true,tools=true,hideIcons=true,size=164,zone=true,coords=true,clock=true,shape=1,accent=1,border=true,fontSize=12})
+    defaults(h.map,{miniHD=true,ledgerM=true,mapTerrain=false,zoneRouteLine=true,miniRouteLine=true,bossRoutes=true,learnRoutes=true,autoBoss=true,miniBossPins=true,miniBossSize=15,bossArrow=true,bossOpenMap=true,mapObjectives=true,mapPortraits=true,mapLockouts=true,raidRooms=true,mapBossPins=true,mapInstances=true,mapFlights=true,mapWidth=600,mapOpacity=98,mapParty=true,mapGuide=true,mapPin=14,mapKey=false,cleanButtons=true,calendar=true,mail=true,tools=true,hideIcons=true,size=164,zone=true,coords=true,clock=true,shape=1,accent=1,border=true,fontSize=12})
     h.run=module(.92,.225)
     defaults(h.run,{width=226,dock=true,ash=true,shards=true,rez=true,bonus=true,gauge=true,compact=true,coins=true,
         accent=1,fontSize=13,border=true,buttons=true,barHeight=6,labels=true})
@@ -494,7 +532,8 @@ local function layoutDefaults()
         passive=true,timers=true,school=true,stripes=true,stars=true,favorites={},rail=true,details=true,casting=true,progress=true}
     h.inventory={itemMenu=true,allowDelete=true,boe=true,bop=true,soul=true,boeTint=11,bopTint=3,soulTint=18,
         bindStyle=1,bindAnchor=1,bindSize=10,ahTab=true,ahMode=1,ahQuality=1,ahPinned=false,protectBoe=true,
-        affixMarks=true,autoSort=true,separate=true,enabled=true,scale=90,opacity=96,empty=12,fit=true,accent=1,grid=true,gap=3,
+        tabOrder="128A345679",tabHidden={},tabTint={},tabCompact={},tabFirst=1,tabGap=2,tabStyle=1,
+        tabWidth=54,tomeFilter=1,separateTomes=true,affixMarks=true,autoSort=true,separate=true,enabled=true,scale=90,opacity=96,empty=12,fit=true,accent=1,grid=true,gap=3,
         view=1,itemStyle=1,size=39,columns=0,order=1,skin=1,emptySlots=false,quality=true,levels=false,match=true,capacity=true,
         x=.72,y=.16,width=520,height=510}
     h.shortcuts={textColor=1,enabled=true,scale=1,size=32,gap=4,columns=12,accent=1,opacity=100,items={},width=82,textHeight=25,labelSize=13,typeface=1,outline=false,colored=false,crop=7,stripe=true,freeSpace=true,offsets={},muted={},anchor=true,style=3}
@@ -533,7 +572,7 @@ local function layoutDefaults()
     h.watch=UI.classWatch()
     return {hud=h,page=1,mode=1,overall=true,
         stats={layout=1,vitals=true,percent=true,stripes=true,spacing=24,x=.15,y=.25,width=274,height=182,scale=1,opacity=100},
-        meter={resetDungeon=false,resetRaid=false,resetPvP=false,resetGroup=false,x=.84,y=.55,width=346,height=250,scale=1,opacity=100,compact=true,icons=true,bars=true,elements=true,
+        meter={descriptions=true,resetDungeon=false,resetRaid=false,resetPvP=false,resetGroup=false,x=.84,y=.55,width=346,height=250,scale=1,opacity=100,compact=true,icons=true,bars=true,elements=true,
             amount=true,rate=true,share=true,color=1,maxRows=29,barStyle=1,barAlpha=78,barBasis=1}}
 end
 local function cfg(key)
@@ -652,7 +691,8 @@ local function trim(f)
         end
     end
     local a=palette[shared.db.hud.accent]
-    for _,l in ipairs(f.trim) do l:SetTexture(a[3],a[4],a[5],.52);show(l,shared.db.hud.edge and not UI.minimal(f.cfg)) end
+    local r,g,b=UI.skinAccent(a)
+    for _,l in ipairs(f.trim) do l:SetTexture(r,g,b,.52);show(l,shared.db.hud.edge and not UI.minimal(f.cfg)) end
 end
 local function base(key)
     local f=frame("EchoLedger_"..key)
@@ -696,7 +736,8 @@ local function decorate(f,c)
     f:SetAlpha(c.ghost and .72 or c.opacity/100)
     if f.previewBadge then f.previewBadge.placed=false end
     UI.previewTag(f,c.ghost or (UI.sample and (f==shared.meter or f.key=="chat")))
-    local br,bg,bb=UI.grade(shared.db.hud,.03,.047,.072)
+    local base=UI.chromeColor("panel")
+    local br,bg,bb=UI.grade(shared.db.hud,base[1],base[2],base[3])
     f.bg:SetTexture(br,bg,bb,UI.minimal(c) and .14 or shared.db.hud.opacity/100)
     if f.key then
         local movable=UI.unlocked or (f.bar and UI.saved~=nil)
@@ -737,13 +778,13 @@ local function active(c)
 end
 local function reskin()
     local h=shared.db.hud
-    local a=palette[h.accent];shared.mint=a[2]
+    local a=palette[h.accent];shared.mint=UI.themeInk or a[2]
     for t,kind in pairs(UI.fonts) do
         if t.SetFont and not t.fixed then
             local bold=kind=="GameFontNormal"
             local path=h.font==1 and fontRoot..(bold and "consolab.ttf" or "consola.ttf") or
                 h.font==2 and "Fonts\\FRIZQT__.TTF" or "Fonts\\ARIALN.TTF"
-            local ok,loaded=pcall(t.SetFont,t,path,h.size,"")
+            local ok,loaded=pcall(t.SetFont,t,UI.skinFont(path),h.size,"")
             if (not ok or not loaded) and t.SetFontObject then t:SetFontObject(kind) end
         end
     end
@@ -751,10 +792,11 @@ local function reskin()
     for _,key in ipairs({"stats","meter"}) do
         local f=key=="stats" and shared.stats or shared.meter
         local c=UI.previewCfg(shared.db[key]);f.cfg=c;f:SetWidth(c.width);visibility(f);decorate(f,c)
-        f.head.bg:SetTexture(.075,.113,.164,UI.minimal(c) and .25 or 1)
+        local head=UI.chromeColor("header")
+        f.head.bg:SetTexture(head[1],head[2],head[3],UI.minimal(c) and .25 or 1)
 
         show(f.stripe,not UI.minimal(c))
-        f.stripe:SetTexture(a[3],a[4],a[5],1)
+        f.stripe:SetTexture(UI.skinAccent(a))
     end
     for _,t in ipairs(shared.meter.tabs) do t.line:SetTexture(a[3],a[4],a[5],1) end
     arrangeRows(shared.meter)
@@ -778,7 +820,7 @@ function UI.quickPanel(keyName)
     if p and p:IsShown() then p:Hide();return end
     if not p then
         local name=tree and (keyName=="talents" and "EchoLedgerTalentSettings" or "EchoLedgerPassiveSettings") or book and "EchoLedgerSpellSettings" or inventory and "EchoLedgerBagSettings" or paper and "EchoLedgerCharacterSettings" or "EchoLedgerMeterSettings"
-        local rows=tree and 12 or book and 14 or inventory and 19 or paper and 12 or 13
+        local rows=tree and 12 or book and 14 or inventory and 20 or paper and 12 or 13
         local height=86+rows*26
         p=CreateFrame("Frame",name,UIParent)
         UI[field]=p;p.rows={}
@@ -788,9 +830,14 @@ function UI.quickPanel(keyName)
         p:SetScript("OnDragStart",function(self) self:StartMoving() end)
         p:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
         if UISpecialFrames then table.insert(UISpecialFrames,name) end
-        fill(p,.017,.031,.052,.99);rect(p,0,0,474,2,.25,.86,.74)
+        UI.chromeFill(p,"panel");rect(p,0,0,474,2,.25,.86,.74)
         text(p,12,10,250,"LEFT","GameFontNormal"):SetText(shared.mint..(tree and keyName:upper() or book and "SPELLBOOK" or inventory and "INVENTORY" or paper and "CHARACTER" or "COMBAT METER"))
         caption(button(p,392,7,70,function() p:Hide() end),"Done")
+        if inventory or isMeter then
+            caption(button(p,276,7,110,function()
+                UI.astralSettings(inventory and "Anvil" or "Echo impact")
+            end),inventory and "Anvil options" or "Echo options")
+        end
         text(p,12,36,202):SetText(muted.."DISPLAY")
         text(p,242,36,202):SetText(muted..(tree and "NODES & COLORS" or book and "STYLE & FILTERS" or inventory and "ITEMS & FILTERS" or paper and "EQUIPMENT" or "BARS & SIZE"))
         p.note=text(p,12,height-26,450)
@@ -804,6 +851,11 @@ function UI.quickPanel(keyName)
             text(p,x+6,y+3,108):SetText(label)
             local function changeValue(d)
                 if book and locked() then return end
+                if key=="tabEditor" then
+                    p:Hide();UI.openPage("Inventory")
+                    if (UI.saved or UI.combatDraft) and shared.edit.list then shared.edit.list:findLabel("Edit tab") end
+                    return
+                end
                 if key=="pins" then p:Hide();UI.openPins();return end
                 UI.remember()
                 local c=isMeter and shared.db.meter or shared.db.hud[keyName]
@@ -843,7 +895,7 @@ function UI.quickPanel(keyName)
             function b:paint()
                 local c=isMeter and shared.db.meter or shared.db.hud[keyName]
                 local v=c[key]
-                if key=="pins" then v="Open Pins"
+                if key=="tabEditor" then v="Customize" elseif key=="pins" then v="Open Pins"
                 elseif key=="columns" and v==0 then v="Auto"
                 elseif key=="saveCombat" then v=shared.db.saveCombat
                 elseif key=="overall" then v=shared.db.overall and "Overall" or "Fight"
@@ -881,6 +933,7 @@ function UI.quickPanel(keyName)
             option("Min quality","ahQuality",UI.ahGrades)
             option("AH pinned","ahPinned");option("Protect BoE","protectBoe")
             option("Item menu","itemMenu");option("Delete action","allowDelete")
+            option("Tab bar","tabEditor");option("Tomes","tomeFilter",UI.tomeFilters)
         elseif paper or book or tree then
             local skins={"Midnight","Astral","Jade","Graphite","Copper","Harbor","Ruby"}
             option("Width","width",nil,tree and 560 or paper and 636 or 454,1100,10," px")
@@ -937,7 +990,7 @@ function UI.quickPanel(keyName)
             option("Width","width",nil,320,1000,10," px");option("Height","height",nil,170,800,10," px")
             option("Save to disk","saveCombat")
             option("Reset dungeon","resetDungeon");option("Reset raid","resetRaid")
-            option("Reset PvP","resetPvP");option("Reset group","resetGroup")
+            option("Reset PvP","resetPvP");option("Reset group","resetGroup");option("Spell details","descriptions")
         end
         function p:paint() for _,b in pairs(self.rows) do b:paint() end end
     end

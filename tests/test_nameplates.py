@@ -25,6 +25,30 @@ local box=e.plateDemo
 assert(box and not box.hidden and box.caption.caption:find("PREVIEW"))
 local sample=box.sample
 local w=sample.w
+local function setting(label)
+ for _,row in ipairs(e.items) do if row.label==label then return row end end
+ error(label)
+end
+setting("Overlevel icon").fn()
+for _,kind in ipairs({"boss","add","trash","rare","rareelite","elite","minor","danger"}) do
+ setting("Sample icon").fn(1)
+ assert(sample.rankKind==kind,kind)
+end
+setting("Sample icon").fn(1)
+setting("Overlevel icon").fn()
+setting("Rank icons").fn()
+assert(not sample.rankKind and sample.rankArt.hidden and sample.rankPad==0)
+assert(sample.healthTint==3)
+setting("Elite bar color").fn(1)
+assert(sample.healthTint==4)
+setting("Rank health colors").fn()
+assert(not sample.healthTint)
+setting("Rank health colors").fn()
+setting("Elite bar color").fn(-1)
+setting("Rank icons").fn()
+setting("Replace rank text").fn()
+assert(sample.rankKind=="elite" and not sample.level.caption:find("Elite"))
+setting("Replace rank text").fn()
 assert(EchoLedgerNextEnemy.macrotext:find("/targetenemy",1,true))
 for pass=1,2 do
  for i=2,11 do
@@ -116,11 +140,22 @@ assert(a.cast.spell.caption:find("KICK") and not a.warning.hidden and not a.flag
 assert(b.track.hidden and c.h==8 and d.w==224)
 assert(not a.full and d.full and not b.scripts.OnUpdate)
 assert(d.level.caption:find("Boss"))
+assert(d.rankKind=="boss" and d.rankArt:IsShown())
+assert(a.rankKind=="trash" and not b.rankKind)
+local realFight=EchoLedgerCurrentFight
+local stage={boss="boss-guid",seen={[a.guid]=1},active={}}
+local fake={start=now,report=stage,roles={0,0,0,0,0,0,0,0,0,0,0,0},damage=0,skills={},echoes={},support={},procs={}}
+function EchoLedgerCurrentFight() return fake end
+now=now+3;step();assert(a.rankKind=="add" and a.healthTint==8 and d.healthTint==15)
+stage.active.defeated=true
+now=now+3;step();assert(a.rankKind=="trash" and a.healthTint==7)
+EchoLedgerCurrentFight=realFight
 local classify=UnitClassification
 for rank,label in pairs({elite="Elite",rare="Rare",rareelite="Rare+"}) do
  function UnitClassification(u)if u=="nameplate1" then return rank else return classify(u) end end
  now=now+3;step()
  assert(a.level.caption:find(label,1,true),a.level.caption)
+ assert(a.rankKind==rank and a.rankArt:IsShown())
 end
 UnitClassification=classify
 local oldTarget=UnitIsUnit

@@ -66,6 +66,8 @@ local groups={
     Buffs={Position="Placement and growth",["Box width"]="Wrapping and size"},
     ["HUD tools"]={["Layout draft"]="Layout and switching",["HUD check"]="Diagnostics"},
     ["Class UI"]={["Class actions"]="Abilities and keys",["Class preset"]="Class layout"},
+    Astral={Portals="Portal tracking",["Tome atlas"]="Farming",Wishlist="Wishlist",["Echo impact"]="Combat history",
+        Survival="Run counters",Anvil="Affixes and upgrades",["Spec preview"]="Specializations",Diagnostics="Performance"},
     Looks={Motion="Animation",["Same group"]="Share appearance"},
 }
 local first={Experimental="Weather",Style="Theme",Presets="Built-in styles",Profiles="Restore layouts",Vitals="Preview",["HUD tools"]="HUD visibility",["Class UI"]="Class previews",
@@ -170,8 +172,10 @@ local function buildEditor()
     shared.edit:SetPoint("CENTER");shared.edit:EnableMouse(true);shared.edit:RegisterForDrag("LeftButton")
     shared.edit:SetScript("OnDragStart",function() shared.edit:StartMoving() end)
     shared.edit:SetScript("OnDragStop",function() shared.edit:StopMovingOrSizing() end)
-    fill(shared.edit,.027,.042,.065,.99)
+    UI.chromeFill(shared.edit,"panel")
+    UI.chromeBand(shared.edit,36)
     shared.edit.line=rect(shared.edit,0,0,680,2,.32,.88,.75)
+    shared.edit.line:SetDrawLayer("ARTWORK")
     fixed(shared.edit,15,12,110,"ECHO LEDGER")
     shared.edit.live=fixed(shared.edit,135,12,73,"")
     shared.edit.identity=fixed(shared.edit,238,12,264,"","RIGHT")
@@ -226,7 +230,7 @@ local function buildEditor()
     local picker=CreateFrame("Frame",nil,shared.edit);shared.edit.picker=picker
     picker:SetFrameLevel(shared.edit:GetFrameLevel()+43);picker:SetClampedToScreen(true)
     picker:EnableMouse(true);picker:EnableMouseWheel(true);picker:Hide()
-    fill(picker,.025,.048,.077,1)
+    UI.chromeFill(picker,"panel")
     picker.options={}
     dismiss:SetScript("OnClick",function() picker:Hide() end)
     picker:SetScript("OnHide",function() dismiss:Hide();picker.current=nil end)
@@ -274,15 +278,14 @@ local function buildEditor()
                 choice.label:SetWidth(232);choice.label:SetJustifyH("LEFT")
             end
             caption(choice,(v.index==i and "> " or "  ")..value,v.label,value)
-            if i==v.index then choice.bg:SetTexture(.065,.25,.23,1)
-            else choice.bg:SetTexture(.057,.092,.13,1) end
+            UI.chrome(choice.bg,i==v.index and "selected" or "control")
         end
         self:scroll(0);dismiss:Show();self:Show()
     end
     shared.edit.rows={}
     function shared.edit.list:newRow(i)
         local row=CreateFrame("Frame",nil,self.body);row:SetSize(478,29)
-        fill(row,.046,.078,.115,i%2==0 and .67 or .99)
+        UI.chromeFill(row,i%2==0 and "alt" or "row")
         row.name=fixed(row,10,5,202,"")
         row.dec=control(row,216,3,30,"-",function() row.fn(-1) end,"Previous / decrease")
         row.inc=control(row,444,3,30,"+",function() row.fn(1) end,"Next / increase")
@@ -339,7 +342,7 @@ local function buildEditor()
     local filter=CreateFrame("EditBox",nil,shared.edit);shared.edit.filter=filter
     filter:SetSize(250,26);filter:SetPoint("TOPLEFT",176,-419)
     filter:SetFontObject(GameFontHighlight);filter:SetAutoFocus(false)
-    filter:SetMaxLetters(32);filter:SetTextInsets(7,4,0,0);fill(filter,.056,.097,.142,1)
+    filter:SetMaxLetters(32);filter:SetTextInsets(7,4,0,0);UI.chromeFill(filter,"field")
     filter.hint=fixed(filter,7,4,230,muted.."Find setting or group")
     shared.edit.clearFilter=control(shared.edit,430,421,32,"X",function()
         filter:SetText("");filter:ClearFocus()
@@ -374,28 +377,28 @@ local function buildEditor()
     shared.edit.cancel=control(shared.edit,464,463,92,"Cancel",function() shared.close(false) end)
     shared.edit.apply=control(shared.edit,560,463,106,"|cff76ebceApply",function() shared.close(true) end)
     for _,b in ipairs({shared.edit.preview,shared.edit.hiddenPreview,shared.edit.undo,shared.edit.reset,shared.edit.cancel}) do
-        b.bg:SetTexture(.055,.085,.118,1)
+        UI.chrome(b.bg,"row")
     end
-    shared.edit.apply.bg:SetTexture(.04,.26,.23,.99)
+    UI.chrome(shared.edit.apply.bg,"selected")
     local presetName=CreateFrame("EditBox",nil,shared.edit.list.body)
     shared.edit.presetName=presetName
     presetName:SetAutoFocus(false);presetName:SetFontObject(GameFontHighlight)
     presetName:SetMaxLetters(24);presetName:SetTextInsets(6,6,0,0)
     presetName:SetSize(196,22)
-    fill(presetName,.12,.19,.27,1);presetName:Hide()
-    presetName:SetScript("OnEnterPressed",UI.saveName)
+    UI.chromeFill(presetName,"field");presetName:Hide()
+    presetName:SetScript("OnEnterPressed",function(...) UI.editorCall(UI.saveName,...) end)
     presetName:SetScript("OnEscapePressed",function() shared.render() end)
     shared.edit.entry=CreateFrame("EditBox",nil,shared.edit.list.body)
     local input=shared.edit.entry
     input:SetAutoFocus(false);input:SetSize(128,22);input:SetFontObject(GameFontHighlight)
     input:SetNumeric(true);input:SetMaxLetters(7);input:SetTextInsets(5,5,0,0)
-    fill(input,.12,.19,.27,1);input:Hide()
+    UI.chromeFill(input,"field");input:Hide()
     input:SetScript("OnEscapePressed",function(self) self:ClearFocus();self:Hide() end)
     input:SetScript("OnEnterPressed",function(self)
         local id=tonumber(self:GetText()) or 0
         if id>0 and not GetSpellInfo(id) then shared.edit.note:SetText("|cffff937aUnknown spell ID");return end
         self:ClearFocus();self:Hide()
-        change(function() shared.db.hud.watch[self.index]=id end)
+        UI.editorCall(change,function() shared.db.hud.watch[self.index]=id end)
     end)
     shared.edit:Hide()
 end
@@ -407,8 +410,7 @@ function UI.openScript(msg)
     if not n or n<1 or n>6 or not i or i<1 or i>cfg("bar"..n).count then
         say("Use /ledger button <bar> <slot>, for example /ledger button 2 3.");return
     end
-    if locked() then say("Edit custom buttons outside combat.");return end
-    UI.barPick=n;UI.keyPick=i;UI.openPage("Action bars");UI.editScript("bar"..n,i);return
+    UI.barPick=n;UI.keyPick=i;UI.openPage("Action bars");UI.editorCall(UI.editScript,"bar"..n,i);return
 end
 function UI.editScript(key,index)
     if not valid() then return end
@@ -417,7 +419,7 @@ function UI.editScript(key,index)
     if not box then
         box=CreateFrame("Frame",nil,shared.edit);shared.edit.scriptBox=box
         box:SetAllPoints(shared.edit);box:SetFrameLevel(shared.edit:GetFrameLevel()+50);box:EnableMouse(true)
-        fill(box,.02,.036,.056,1);rect(box,0,0,498,3,.32,.88,.75)
+        UI.chromeFill(box,"panel");rect(box,0,0,498,3,.32,.88,.75)
         box.header=text(box,16,10,470)
         text(box,16,40,130):SetText(muted.."Label")
         text(box,155,40,330):SetText(muted.."Icon • spell name or texture (optional)")
@@ -429,7 +431,7 @@ function UI.editScript(key,index)
             if multi then
                 input:SetMultiLine(true);input:SetJustifyV("TOP")
             end
-            fill(input,.067,.11,.16,1)
+            UI.chromeFill(input,"field")
             input:SetScript("OnEscapePressed",function() box:Hide() end)
             return input
         end

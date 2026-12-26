@@ -134,7 +134,7 @@ do
             f:EnableMouse(true);f:RegisterForDrag("LeftButton")
             f:SetScript("OnDragStart",function() f:StartMoving() end)
             f:SetScript("OnDragStop",function() f:StopMovingOrSizing() end)
-            fill(f,.026,.043,.066,.98);rect(f,0,0,356,29,.065,.105,.15)
+            UI.chromeFill(f,"panel");UI.chromeBand(f,0,"header")
             text(f,10,6,191,nil,"GameFontNormal"):SetText(shared.mint.."ADDON MEMORY")
             local close=button(f,319,3,30,function() f:Hide() end)
             caption(close,"X","Close and stop sampling")
@@ -199,7 +199,7 @@ function UI.tick(dt)
         UI.aurasDirty=nil
         if replacing("Buffs") then UI.tickPart="Auras";UI.flowAuras() end
     end
-    UI.vitalTick(dt);UI.panelTick(dt);UI.hoverTick(dt)
+    UI.vitalTick(dt);UI.panelTick(dt);UI.hoverTick(dt);UI.themeTick(dt)
     if UI.liveParts and UI.liveParts[1] then UI.classTick(GetTime()) end
     if UI.moving then
         UI.guideClock=(UI.guideClock or 0)+dt
@@ -251,7 +251,8 @@ function UI.tick(dt)
     if not ok then report("Control style",err) end
     if not locked() then UI.flushRack() end
     if UI.unlocked and locked() then UI.setLock(false);return end
-    if UI.saved and locked() then shared.close(false);return end
+    if UI.saved and locked() then UI.combatSettings();return end
+    if UI.queuedLayout and not locked() then UI.finishQueuedLayout() end
 
     if UI.recheck and not (UI.saved or UI.unlocked or locked()) then
         UI.recheck=UI.recheck-dt
@@ -294,7 +295,6 @@ local function addLedgerShortcut()
     end
     menu:SetHeight(menu:GetHeight()+b:GetHeight()+1)
     b:SetScript("OnClick",function()
-        if locked() then say("Open Echo Ledger after combat.");return end
         HideUIPanel(menu)
         if not UI.saved then UI.toggle() end
     end)
@@ -411,11 +411,14 @@ function UI.bindTools()
     UI.toolsBound=count==10
 end
 function UI.tools(key)
-    if locked() then say("Use the Toolbelt outside combat.");return end
+    if locked() and key then say("Use Toolbelt actions outside combat.");return end
     UI.bindTools()
     local menu=ProjectEbonholdToolbeltMenu
     if not menu then say("Ebonhold Toolbelt is not loaded.");return end
-    if not key then menu:Show();return end
+    if not key then
+        if locked() and menu.IsProtected and menu:IsProtected() then say("Toolbelt is protected in combat.");return end
+        menu:Show();return
+    end
     local spec=tools[key]
     if not spec then return end
     local row=_G["ProjectEbonholdToolbeltMenu"..spec[1]]
@@ -557,6 +560,7 @@ function UI.init()
         AUCTION_HOUSE_SHOW=true,AUCTION_HOUSE_CLOSED=true,TRADE_SHOW=true,TRADE_CLOSED=true}
     for event in pairs(bagContexts) do shared.eventFrame:RegisterEvent(event) end
     local function layoutEvent(_,event,token,success)
+        if event=="BAG_UPDATE" or event=="PLAYER_ENTERING_WORLD" then UI.spaceDirty=true end
         local inventory=EchoLedgerInventory
         if inventory and inventory:IsShown() then
             if bagContexts[event] or event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED" then
@@ -581,17 +585,27 @@ function UI.init()
             UI.actionWake=true;return
         end
         if event=="PLAYER_REGEN_ENABLED" then
+            UI.finishQueuedLayout()
             UI.flushRack()
+            if UI.combatDraft then shared.render() end
             if UI.restorePending then UI.restorePending=nil;UI.original(false)
             elseif UI.betaRestore then UI.betaToggle() end
             if not EchoLedgerMenuButton then addLedgerShortcut() end
             if not UI.unlocked then syncMoves(false) end
         end
-        if event=="PLAYER_ENTERING_WORLD" then UI.watchRun(true);UI.releasePlate();shared.tokens={};shared.auraDirty={};UI.scanPlates=0 end
+        if event=="PLAYER_ENTERING_WORLD" then UI.miniBossRefresh(true);UI.watchRun(true);UI.releasePlate();shared.tokens={};shared.auraDirty={};UI.scanPlates=0 end
         if event=="DISPLAY_SIZE_CHANGED" or event=="UI_SCALE_CHANGED" or event=="PLAYER_ENTERING_WORLD" then UI.recheck=.5;return end
         if event=="FRIENDLIST_UPDATE" and UI.widgets.group then UI.widgets.group.friends=nil end
         if event=="FRIENDLIST_UPDATE" or event=="GUILD_ROSTER_UPDATE" then pcall(UI.social);return end
         if event=="UPDATE_BINDINGS" then UI.keyVersion=(UI.keyVersion or 0)+1;UI.rebindBags=true;UI.extraClock=.45;return end
+        local auraPanel=UI.priorityPanel
+        if auraPanel then
+            if event=="SPELLS_CHANGED" then auraPanel.book=nil end
+            if auraPanel:IsShown() and (event=="PLAYER_TARGET_CHANGED" or event=="UNIT_AURA" and (token=="player" or token=="target")) then
+                auraPanel.dirty=true
+            end
+        end
+        if event=="PLAYER_TARGET_CHANGED" then UI.checkBossTarget() end
         if event=="PLAYER_TARGET_CHANGED" or (event=="UNIT_AURA" and token=="target") then
             UI.widgets.target.side.due=nil
         end
@@ -608,7 +622,9 @@ function UI.init()
         end
         if event=="UNIT_AURA" and token and shared.tokens[token] then shared.auraDirty[token]=true;return end
         if event=="MERCHANT_SHOW" or event=="MERCHANT_CLOSED" then
-            UI.merchant=event=="MERCHANT_SHOW";UI.invalidateBinding();UI.refreshBags();return
+            UI.merchant=event=="MERCHANT_SHOW";UI.invalidateBinding()
+            if UI.merchant then UI.watchVendorBags() end
+            UI.refreshBags();return
         end
         if event=="SPELLS_CHANGED" or event=="PLAYER_TALENT_UPDATE" or event=="UNIT_PET" and token=="player" then UI.invalidateReferences() end
         if EchoLedgerCharacterSheet and EchoLedgerCharacterSheet:IsShown() and
@@ -636,6 +652,8 @@ function UI.init()
         end
         if event=="QUEST_LOG_UPDATE" or event=="QUEST_WATCH_UPDATE" or event=="UNIT_QUEST_LOG_CHANGED" then
             UI.widgets.quests.due=0
+            local layer=UI.widgets.map and UI.widgets.map.bossLayer
+            if layer and layer:IsShown() then layer.tasks=nil;layer.changed=true end
             return
         end
         if event=="UPDATE_SHAPESHIFT_FORMS" or event=="UNIT_PET" and token=="player" then
@@ -650,18 +668,18 @@ function UI.init()
             return
         end
         if event=="NAME_PLATE_UNIT_ADDED" and token then
-            shared.tokens[token]=true
+            shared.tokens[token]=true;shared.auraDirty[token]=true
             if phase==2 then UI.newPlate=true end
             return
         end
         if event=="NAME_PLATE_UNIT_REMOVED" and token then shared.tokens[token]=nil;shared.auraDirty[token]=nil;UI.releasePlate(token);return end
-        if event=="PLAYER_REGEN_DISABLED" then UI.closeCalls();UI.closeRack() end
+        if event=="PLAYER_REGEN_DISABLED" then UI.closeRack();UI.refreshCalls() end
         if event=="PLAYER_REGEN_DISABLED" and UI.bindingMode then UI.endBinding(false) end
         if event=="PLAYER_REGEN_DISABLED" and not UI.saved and not UI.perf and not EchoLedgerArchive().perfSample then
             UI.startPerf(true)
         end
         if event=="PLAYER_REGEN_DISABLED" and UI.unlocked then UI.setLock(false)
-        elseif event=="PLAYER_REGEN_DISABLED" and UI.saved then shared.close(false)
+        elseif event=="PLAYER_REGEN_DISABLED" and UI.saved then UI.combatSettings()
         elseif event=="PLAYER_REGEN_ENABLED" and UI.pending then UI.pending=false;applyLayout() end
     end
     shared.eventFrame:SetScript("OnEvent",EchoLedgerTimedHandler and EchoLedgerTimedHandler(layoutEvent) or layoutEvent)

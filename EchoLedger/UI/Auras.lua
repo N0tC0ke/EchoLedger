@@ -46,11 +46,65 @@ function UI.rankLabel(rank,c,short)
     if not c.rank or not ranks[rank] or not (rankTint[rank] or c.commonRanks) then return "" end
     return (rankTint[rank] or muted)..(short and rank=="rareelite" and "Rare+" or ranks[rank]).."|r"
 end
-function UI.enemyLevel(unit,c,demo,short,header,target)
-    local rank=demo and "elite" or UI.classification(unit)
-    local tag=UI.rankLabel(rank,c,short)
+-- Geometry in Ranks.tga, in row-major order. Never infer an add from proximity.
+UI.rankTypes={"boss","add","trash","rare","rareelite","elite","minor","danger"}
+UI.rankNames={"Boss","Add","Trash","Rare","Rare elite","Elite","Minor","Overlevel"}
+local glyphs={}
+for i,key in ipairs(UI.rankTypes) do
+    local x,y=(i-1)%4*.25,math.floor((i-1)/4)*.5
+    glyphs[key]={x,x+.25,y,y+.5,key.."Color"}
+end
+function UI.enemyKind(u,rank,guid,demo,opts)
+    if demo and UI.rankSample then return UI.rankSample end
+    if rank=="worldboss" then return "boss" end
+    if rank=="rare" or rank=="rareelite" then return rank end
+    if not demo and guid and EchoLedgerCurrentFight then
+        local fight=EchoLedgerCurrentFight()
+        local r=fight and not fight.stop and fight.report
+        if r and r.boss and r.active and not r.active.defeated then
+            if guid==r.boss then return "boss" end
+            if (opts.add or opts==shared.db.hud.rankHealth) and r.seen and r.seen[guid]==1 then return "add" end
+        end
+    end
+    if rank=="elite" then return "elite" end
+    if rank=="minus" or rank=="trivial" then return "minor" end
+    if rank~="normal" then return end
+    if opts.danger and not demo then
+        local level,me=UnitLevel(u) or 0,UnitLevel("player") or 0
+        if level<0 or me>0 and level-me>=opts.levelGap then return "danger" end
+    end
+    return "trash"
+end
+function UI.rankHealth(u,rank,guid,demo,c)
+    -- Classify adds even when their tint is disabled so they keep the base bar.
+    local kind=UI.enemyKind(u,rank,guid,demo,c)
+    if kind and c[kind] then return c[kind.."Color"] end
+end
+function UI.rankIcon(f,kind,c,x,y,size,redraw)
+    if not kind or not c[kind] then
+        if f.rankKind then f.rankArt:Hide();f.rankKind=nil end
+        return 0
+    end
+    if not f.rankArt then
+        local art=f:CreateTexture(nil,"OVERLAY")
+        art:SetTexture("Interface\\AddOns\\EchoLedger\\Ranks")
+        f.rankArt=art
+    end
+    if redraw or f.rankKind~=kind then
+        local art,g=f.rankArt,glyphs[kind]
+        local tint=palette[c.mono and 18 or c[g[5]]] or palette[18]
+        art:ClearAllPoints();art:SetPoint("TOPLEFT",x,y);art:SetSize(size,size)
+        art:SetTexCoord(g[1],g[2],g[3],g[4])
+        art:SetVertexColor(tint[3],tint[4],tint[5]);art:SetAlpha(c.opacity/100)
+        art:Show();f.rankKind=kind
+    end
+    return size+c.gap
+end
+function UI.enemyLevel(unit,c,demo,short,header,target,knownRank,noTag)
+    local rank=knownRank or (demo and "elite" or UI.classification(unit))
+    local tag=noTag and "" or UI.rankLabel(rank,c,short)
     if header and rank=="normal" and c.level then tag="" end
-    if not c.level and not target then return tag end
+    if not c.level and not target then return tag,rank end
     local me=UnitLevel("player") or 0
     local level=demo and me+3 or UnitLevel(unit) or 0
     local diff=level-me
@@ -80,6 +134,67 @@ local function weakness(unit)
         if high>low then return "Lowest res: "..which.." "..low end
     end
 end
+-- Shared rendering for the preview, target strip, plates and native player buff skins.
+function UI.priorityMatch(opts,name,id)
+    if not opts.enabled or not name or #opts.rules==0 then return end
+    local lower=name:lower()
+    for i=1,math.min(12,#opts.rules) do
+        local r=opts.rules[i]
+        if r.id and r.id==id or r.name and (r.name==lower or r.partial and lower:find(r.name,1,true)) then
+            return r,i
+        end
+    end
+end
+local function prioritySize(rule,base)
+    return rule and clamp(tonumber(rule.size) or 40,16,64) or base
+end
+UI.prioritySize=prioritySize
+function UI.priorityTime(rule,left)
+    if not left or left<=0 then return "" end
+    local mode=rule.timer or 1
+    if mode==5 or mode==4 and left>(rule.warn or 5) then return "" end
+    if mode==2 then return tostring(math.ceil(left)) end
+    if mode==3 and left<10 then return ("%.1f"):format(left) end
+    return left>=3600 and math.ceil(left/3600).."h" or clockText(left)
+end
+local function priorityPaint(box,rule,left,now)
+    local fx=box.ledgerAuraFX
+    if not rule then
+        if fx then fx:Hide() end
+        return
+    end
+    if not fx then
+        fx=CreateFrame("Frame",nil,box);box.ledgerAuraFX=fx
+        fx:SetAllPoints(box);fx:EnableMouse(false)
+        fx.layers={}
+        for i=1,3 do
+            local ring=CreateFrame("Frame",nil,fx)
+            fx.layers[i]=ring;ring:EnableMouse(false)
+            local d=(i-1)*2
+            ring:SetPoint("TOPLEFT",-d,d);ring:SetPoint("BOTTOMRIGHT",d,-d)
+            for j=1,4 do
+                local edge=ring:CreateTexture(nil,"OVERLAY");ring[j]=edge
+                local a=j==1 and "TOPLEFT" or j==2 and "BOTTOMLEFT" or j==3 and "TOPLEFT" or "TOPRIGHT"
+                edge:SetPoint(a)
+                edge:SetPoint(j==1 and "TOPRIGHT" or j==3 and "BOTTOMLEFT" or "BOTTOMRIGHT")
+                if j<=2 then edge:SetHeight(2) else edge:SetWidth(2) end
+            end
+        end
+    end
+    local color=palette[rule.tint or 3] or palette[3]
+    if fx.tone~=color[2] then
+        fx.tone=color[2]
+        for _,ring in ipairs(fx.layers) do
+            for j=1,4 do ring[j]:SetTexture(color[3],color[4],color[5],1) end
+        end
+    end
+    local glow=rule.glow or 2
+    local power=glow==1 and 0 or glow==3 and (.58+.40*math.sin(now*5)) or
+        glow==4 and ((left and left>0 and left<=(rule.warn or 5)) and 1 or 0) or .76
+    fx.layers[2]:SetAlpha(power*.58);fx.layers[3]:SetAlpha(power*.25)
+    fx:Show()
+end
+UI.priorityPaint=priorityPaint
 local function chip(b,c,good)
     b:SetSize(c.size,c.size)
     b.band=rect(b,0,0,c.size,2,good and .22 or 1,good and .95 or .28,good and .65 or .24)
@@ -90,13 +205,13 @@ end
 local function iconSide(c)
     return c.iconMode==1 and math.max(14,c.size-5) or c.size
 end
-local function entry(f,c,i,good,icon,count,expires,now,u,index,id,name)
+local function entry(f,c,i,good,icon,count,expires,now,u,index,id,name,rule)
     local list=good and f.benefits or f.slots
     local b=list[i]
     if not b then b=slot(f,i);list[i]=b end
     b.tipUnit=u;b.tipIndex=index;b.tipGood=good;b.tipID=id;b.tipName=name
     if not b.band then chip(b,c,good) end
-    local side=iconSide(c)
+    local side=prioritySize(rule,iconSide(c))
     if b.side~=side or b.styleVersion~=UI.plateVersion or not b.styled then
         b.styled=true;b.styleVersion=UI.plateVersion
         local tone=palette[good and c.buffTint or c.badTint]
@@ -112,11 +227,14 @@ local function entry(f,c,i,good,icon,count,expires,now,u,index,id,name)
             UI.fonts[t]=nil;t:SetSize(side,font+2);UI.plateFont(t,c,font,true)
         end
     end
-    b.icon:SetTexture(icon)
+    if b.auraIcon~=icon then b.auraIcon=icon;b.icon:SetTexture(icon) end
     local left=expires and expires-now or 0
-    b.time:SetText(c.times and left>0 and (c.expire==0 or left<=c.expire) and clockText(left) or "")
-    b.note:SetText(c.stacks and count and count>1 and tostring(count) or "")
-    b:Show()
+    priorityPaint(b,rule,left,now)
+    local seconds=rule and UI.priorityTime(rule,left) or c.times and left>0 and (c.expire==0 or left<=c.expire) and clockText(left) or ""
+    local stacks=c.stacks and count and count>1 and tostring(count) or ""
+    if b.auraTime~=seconds then b.auraTime=seconds;b.time:SetText(seconds) end
+    if b.auraStacks~=stacks then b.auraStacks=stacks;b.note:SetText(stacks) end
+    if not b:IsShown() then b:Show() end
 end
 -- Pool a separate target strip. Only refresh aura data on changes or the
 -- fallback interval, and keep countdowns independent of the nameplate filter.
@@ -126,6 +244,404 @@ local function ownEffect(owner)
 end
 local function liveEffect(expires,now)
     return not expires or expires==0 or expires>now
+end
+-- Store real aura indices for tooltips. Sort at most the visible slots and reuse their records.
+-- Fixed session-only history, one entry per distinct observed effect.
+UI.seenAuras={{},{}}
+function UI.rememberAura(buff,name,id,icon,mine)
+    if not name then return end
+    local recent=UI.seenAuras[buff and 2 or 1]
+    local row=recent[name]
+    if not row then
+        if #recent==64 then row=table.remove(recent,1);recent[row.name]=nil else row={} end
+        row.name=name;row.mine=nil;recent[name]=row;recent[#recent+1]=row
+    end
+    row.id=id;row.icon=icon;row.mine=mine or row.mine
+end
+local function gather(f,u,c,now,limit,plate)
+    local opts=shared.db.hud.debuffPriority
+    local priority=limit>0 and opts.enabled and opts[plate and "plates" or "target"]
+        and (not plate or opts.nearby or u=="target" or UnitIsUnit and UnitIsUnit(u,"target"))
+    local rules=priority and (#opts.rules>0 or opts.only) and opts.rules
+    local prioritize=not plate and c.sidePriority and not c.sideMine
+    local mine=plate and c.mine or not plate and c.sideMine
+    local pool=f.priorityPool or {}
+    f.priorityPool=pool
+    local used,weak,owned=0,nil,0
+    for i=1,40 do
+        local name,_,tex,count,_,duration,expires,owner,_,_,id=UnitDebuff(u,i)
+        if not name then break end
+        if liveEffect(expires,now) then
+            if plate and c.weak and not weak then
+                local element=name:match("^([%a]+) [Vv]ulnerability$")
+                if element then
+                    for _,school in ipairs(schools) do
+                        if element==school then weak="Weak: "..school.." (debuff)";break end
+                    end
+                end
+            end
+            if limit>0 and (not plate or not c.timedOnly or expires and expires>now) then
+                local own=ownEffect(owner)
+                if u=="target" then UI.rememberAura(false,name,id,tex,own) end
+                local rule,rank
+                if rules and (own or not opts.personal) then rule,rank=UI.priorityMatch(opts,name,id) end
+                local eligible=not mine or own or rank and opts.unknown and not owner
+                if eligible and (rank or (not priority or not opts.only) and (not plate or not c.watchOnly or UI.watched[id])) then
+                    local weight=rank or 99
+                    local pos=used+1
+                    while pos>1 and pool[pos-1].weight>weight do pos=pos-1 end
+                    local drop=used+1
+                    if used==limit then
+                        drop=used
+                        if prioritize and own and not rank then
+                            while drop>0 and (pool[drop].own or pool[drop].weight<99) do drop=drop-1 end
+                            if drop>0 then
+                                local reuse=pool[drop]
+                                for j=drop,used-1 do pool[j]=pool[j+1] end
+                                pool[used]=reuse;drop=used;pos=used
+                            end
+                        end
+                    end
+                    if pos<=drop then
+                        local a=pool[drop] or {}
+                        for j=drop,pos+1,-1 do pool[j]=pool[j-1] end
+                        pool[pos]=a
+                        a.name,a.tex,a.count,a.expires,a.index,a.id,a.own=name,tex,count,expires,i,id,own
+                        a.duration,a.weight,a.rule=duration,weight,rule
+                        if own then owned=owned+1 end
+                        used=drop
+                    end
+                end
+            end
+        end
+        if used>=limit and not rules and (not prioritize or owned>=limit) and (not plate or not c.weak or weak) then break end
+    end
+    return pool,used,weak
+end
+do
+local button,caption=shared.button,shared.caption
+local panel
+local function config()
+    local h=(UI.combatDraft and UI.saved or shared.db).hud
+    return panel.buff and h.buffPriority or h.debuffPriority
+end
+local changed
+local function book(p)
+    p.book={}
+    if not GetNumSpellTabs or not GetSpellTabInfo or not GetSpellName then return end
+    for tab=1,GetNumSpellTabs() do
+        local _,_,offset,count=GetSpellTabInfo(tab)
+        if offset and count then
+            for i=offset+1,math.min(offset+count,1024) do
+                local kind=BOOKTYPE_SPELL or "spell"
+                local name=GetSpellName(i,kind)
+                if name then
+                    local link=GetSpellLink and GetSpellLink(i,kind)
+                    p.book[name]={name=name,id=type(link)=="string" and tonumber(link:match("spell:(%d+)")) or nil,
+                        icon=GetSpellTexture and GetSpellTexture(i,kind)}
+                end
+            end
+        end
+    end
+end
+local function scan()
+    local p=panel
+    if not p.book then book(p) end
+    local q=(p.input:GetText() or ""):lower():gsub("%*$","")
+    local found,seen={},{}
+    local function offer(name,id,icon,origin,mine)
+        if not name or #found>=120 then return end
+        local key=id or name
+        if seen[key] or origin=="Book" and seen[name] then return end
+        local lower=name:lower()
+        if q~="" and not lower:find(q,1,true) and not tostring(id or ""):find(q,1,true) then return end
+        seen[key]=true;seen[name]=true
+        found[#found+1]={effect=name,id=id,icon=icon,origin=origin,mine=mine}
+    end
+    local query=not p.buff and UnitDebuff or p.buff and UnitBuff
+    local unit=p.buff and "player" or "target"
+    if query then
+        for i=1,40 do
+            local name,_,tex,_,_,_,expires,owner,_,_,id=query(unit,i)
+            if not name then break end
+            if liveEffect(expires,GetTime()) then
+                local mine=ownEffect(owner)
+                offer(name,id,tex,mine and "Mine" or "Live",mine)
+                UI.rememberAura(p.buff,name,id,tex,mine)
+            end
+        end
+    end
+    local recent=UI.seenAuras[p.buff and 2 or 1]
+    for i=#recent,1,-1 do
+        local a=recent[i]
+        offer(a.name,a.id,a.icon,a.mine and "Yours" or "Seen",a.mine)
+    end
+    if q~="" then
+        local id=tonumber(q)
+        if id and id>0 and id<2147483648 and id==math.floor(id) then
+            local name,_,icon=GetSpellInfo(id)
+            offer(name,id,icon,"ID")
+        end
+        local bookRows={}
+        for name,a in pairs(p.book or {}) do
+            if name:lower():find(q,1,true) or tostring(a.id or ""):find(q,1,true) then bookRows[#bookRows+1]=name end
+        end
+        table.sort(bookRows)
+        for _,name in ipairs(bookRows) do local a=p.book[name];offer(name,a.id,a.icon,"Book") end
+    end
+    local n=#found
+    p.found=found;p.offset=math.min(p.offset,math.max(0,n-12))
+    for i,b in ipairs(p.live) do
+        local a=found[i+p.offset]
+        if a then
+            b.id=a.id;b.effect=a.effect;b.mine=a.mine;b.art=a.icon
+            b.icon:SetTexture(UI.auraArt(a.icon,a.id,a.effect))
+            caption(b,(a.mine and shared.mint or "|cffe4f2ff")..a.effect,a.effect)
+            b.origin:SetText((a.mine and shared.mint or muted)..a.origin)
+            b:Show()
+        else b:Hide() end
+    end
+    p.count:SetText(n==0 and muted.."No matches. Enter a name or ID." or gold..(p.buff and "Buffs" or "Debuffs").."   "..(p.offset+1).."-"..math.min(n,p.offset+12).." / "..n)
+    p.dirty=nil
+end
+local glows={"Off","Steady","Pulse","Expiring"}
+local timers={"Smart","Seconds","Tenths","Last seconds","Hidden"}
+local function preview(p)
+    local r=config().rules[p.selected]
+    show(p.sample,r~=nil)
+    for _,b in ipairs(p.styleButtons) do show(b,r~=nil) end
+    p.previewTitle:SetText(r and (r.id and GetSpellInfo(r.id) or r.label) or "Select a rule")
+    if not r then return end
+    local d=prioritySize(r)
+    p.sample:SetSize(d,d)
+    local tex=r.icon
+    if r.id then tex=select(3,GetSpellInfo(r.id)) or tex end
+    if not tex then
+        for _,a in ipairs(p.found or {}) do
+            if a.effect:lower()==r.name or r.partial and r.name and a.effect:lower():find(r.name,1,true) then tex=a.icon;break end
+        end
+    end
+    p.art:SetTexture(tex or "Interface\\Icons\\Spell_Frost_FrostBrand")
+    local tone=palette[r.tint or 3]
+    local values={d.." px",tone[2]..tone[1],glows[r.glow or 2],timers[r.timer or 1],(r.warn or 5).."s"}
+    for i,v in ipairs(values) do caption(p.styleButtons[i],v) end
+    p.start=GetTime()
+end
+local function stylePanel(p)
+    local button=shared.button
+    rect(p,625,35,226,427,.035,.075,.11,.99)
+    text(p,634,47,208,"CENTER"):SetText(shared.mint.."STYLE   /   LIVE PREVIEW")
+    p.previewTitle=text(p,632,74,212,"CENTER")
+    local sample=CreateFrame("Frame",nil,p);p.sample=sample
+    sample:SetPoint("CENTER",p,"TOPLEFT",738,-148)
+    p.art=fill(sample,1,1,1,1)
+    p.time=text(sample,0,0,68,"CENTER")
+    p.time:ClearAllPoints();p.time:SetPoint("BOTTOM",0,1)
+    p.styleButtons={}
+    for i,def in ipairs({{"Size","size",40,16,64,2},{"Color","tint",3,1,#palette,1},
+        {"Glow","glow",2,1,#glows,1},{"Timer","timer",1,1,#timers,1},{"Warning","warn",5,1,15,1}}) do
+        local y=201+(i-1)*38
+        text(p,636,y+2,74):SetText(muted..def[1])
+        local function shift(delta)
+            local r=config().rules[p.selected]
+            if not r then return end
+            UI.remember()
+            local value=(r[def[2]] or def[3])+delta*def[6]
+            if i==1 or i==5 then value=clamp(value,def[4],def[5])
+            else value=(value-1)%def[5]+1 end
+            r[def[2]]=value;changed()
+        end
+        local b=button(p,708,y,132,function(_,mouse) shift(mouse=="RightButton" and -1 or 1) end)
+        p.styleButtons[i]=b;UI.chromeFill(b,"control");b.keepColor=true
+        b:RegisterForClicks("LeftButtonUp","RightButtonUp")
+        b:EnableMouseWheel(true);b:SetScript("OnMouseWheel",function(_,d) shift(d>0 and 1 or -1) end)
+    end
+    text(p,631,396,212,"CENTER"):SetText(muted.."Scroll or click to adjust")
+    local reset=button(p,652,427,170,function()
+        local r=config().rules[p.selected]
+        if not r then return end
+        UI.remember()
+        r.size=nil;r.tint=nil;r.glow=nil;r.timer=nil;r.warn=nil;changed()
+    end)
+    p.styleButtons[6]=reset;caption(reset,"Reset this style")
+    p:SetScript("OnUpdate",function(self,dt)
+        self.elapsed=(self.elapsed or 0)+dt
+        if self.elapsed<.06 then return end
+        self.elapsed=0
+        local now=GetTime()
+        if self.dirty and now>=(self.nextScan or 0) then
+            self.nextScan=now+.2;scan()
+        end
+        local rule=config().rules[self.selected]
+        if rule then
+            local left=10-(now-(self.start or now))%10
+            priorityPaint(sample,rule,left,now)
+            self.time:SetText((left<=(rule.warn or 5) and "|cffff8866" or "|cffffffff")..UI.priorityTime(rule,left))
+        end
+    end)
+end
+
+local function redraw()
+    local p=panel
+    local c=config()
+    p.selected=clamp(p.selected or 1,1,math.max(1,#c.rules))
+    preview(p)
+    caption(p.enemy,(not p.buff and shared.mint or muted).."Enemy debuffs")
+    caption(p.player,(p.buff and shared.mint or muted).."My buffs")
+    show(p.frost,not p.buff);show(p.buffHint,p.buff)
+    for key,b in pairs(p.switches) do
+        show(b,not p.buff or key=="enabled")
+        caption(b,(c[key] and shared.mint or muted)..b.title..(c[key] and "  On" or "  Off"),b.title,b.help)
+    end
+    for i,b in ipairs(p.rules) do
+        local r=c.rules[i]
+        show(b,r~=nil)
+        if r then
+            local name=r.id and GetSpellInfo(r.id)
+            local art=r.icon
+            if r.id then art=select(3,GetSpellInfo(r.id)) or art end
+            if not art then
+                for _,a in ipairs(p.found or {}) do
+                    if a.effect:lower()==r.name or r.partial and r.name and a.effect:lower():find(r.name,1,true) then art=a.icon;break end
+                end
+            end
+            b.icon:SetTexture(art or "Interface\\Icons\\INV_Misc_QuestionMark")
+            UI.chrome(b.bg,i==p.selected and "selected" or "control")
+            b.name:SetText((palette[r.tint or 3] or palette[3])[2]..i.."|r  "..(r.id and ((name or "Spell").." #"..r.id) or r.label))
+            show(b.up,i>1);show(b.down,i<#c.rules)
+        end
+    end
+    p.empty:SetText(#c.rules==0 and muted.."Type to search or click an effect." or "")
+    p.footer:SetText(p.notice or (UI.saved and not UI.combatDraft and "Previewing changes. Apply in the editor to keep them." or "Saved for this character. First match wins."))
+end
+changed=function()
+    local t=UI.widgets and UI.widgets.target
+    if t and t.side then t.side.due=nil end
+    panel.notice=nil;UI.aurasDirty=true;UI.playerAuraChanged=true
+    redraw()
+end
+local function add(value,icon)
+    local c=config()
+    local label=(value or ""):match("^%s*(.-)%s*$")
+    local partial=label:sub(-1)=="*"
+    local key=partial and label:sub(1,-2) or label
+    local id=tonumber(key)
+    local errorText
+    if key=="" or key:find("[|%c*]") or id and (id<1 or id>2147483647 or id~=math.floor(id)) then
+        errorText="Enter a spell name, positive spell ID or text followed by *."
+    elseif #c.rules>=12 then errorText="All 12 priorities are in use. Remove a rule first."
+    else
+        for _,r in ipairs(c.rules) do
+            if id and r.id==id or not id and r.label:lower()==label:lower() then errorText="Already in your list." end
+        end
+    end
+    if errorText then panel.notice=gold..errorText;redraw();return end
+    UI.remember()
+    c.rules[#c.rules+1]={label=label,id=id,name=not id and key:lower() or nil,partial=partial}
+    local r=c.rules[#c.rules]
+    if type(icon)=="string" or type(icon)=="number" then r.icon=icon end
+    r.tint=panel.buff and 1 or 3
+    panel.selected=#c.rules
+    c.enabled=true
+    panel.input:SetText("");panel.input:ClearFocus();changed()
+end
+function UI.openPriority(buff)
+    if not panel then
+        local p=CreateFrame("Frame","EchoLedgerDebuffPriority",UIParent)
+        panel=p;UI.priorityPanel=p
+        p:SetSize(866,518);p:SetPoint("CENTER");p:SetFrameStrata("FULLSCREEN_DIALOG")
+        p:SetScale(math.min(1,UIParent:GetWidth()/886,UIParent:GetHeight()/534))
+        p:EnableMouse(true);p:SetMovable(true);p:SetClampedToScreen(true);p:RegisterForDrag("LeftButton")
+        p:SetScript("OnDragStart",function(self) self:StartMoving() end)
+        p:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
+        if UISpecialFrames then table.insert(UISpecialFrames,"EchoLedgerDebuffPriority") end
+        UI.chromeFill(p,"panel")
+        text(p,14,9,130):SetText(shared.mint.."PRIORITY")
+        p.enemy=button(p,143,5,170,function() UI.openPriority(false) end)
+        p.player=button(p,319,5,149,function() UI.openPriority(true) end)
+        fill(p.enemy,.05,.11,.16);fill(p.player,.05,.11,.16)
+        p.buffHint=text(p,172,36,438)
+        p.buffHint:SetText(muted.."Largest icons shrink to fit your player buff box.")
+        caption(button(p,783,5,68,function() p:Hide() end),"Done")
+        p.switches={};p.rules={};p.live={}
+        local opts={{"enabled","Priority","Enable your custom list."},{"target","Target","Target health frame."},
+            {"plates","Plates","Selected enemy debuffs."},{"nearby","Nearby","Also prioritize other visible plates."},
+            {"only","Listed only","Hide effects outside this list."},{"personal","My casts","Only prioritize your own effects."},
+            {"unknown","No caster","Allow listed effects without a caster through the Mine filter."}}
+        for i,opt in ipairs(opts) do
+            local k=opt[1]
+            local b=button(p,14+(i-1)%4*151,33+math.floor((i-1)/4)*25,146,function()
+                UI.remember();local c=config();c[k]=not c[k];changed()
+            end)
+            p.switches[k]=b;b.title=opt[2];b.help=opt[3];fill(b,.05,.11,.16)
+        end
+        p.frost=button(p,467,58,146,function() add("Frostbrand*") end)
+        caption(p.frost,gold.."+ Frostbrand")
+        local input=CreateFrame("EditBox",nil,p);p.input=input
+        input:SetSize(259,23);input:SetPoint("TOPLEFT",14,-89)
+        input:SetTextInsets(6,5,0,0);input:SetFontObject(GameFontHighlight);input:SetMaxLetters(80);input:SetAutoFocus(false)
+        fill(input,.07,.14,.19)
+        input:SetScript("OnTextChanged",function() p.offset=0;p.dirty=true end)
+        input:SetScript("OnTabPressed",function()
+            scan();local first=p.found[1]
+            if first then input:SetText(first.effect);input:HighlightText() end
+        end)
+        local function submit() add(input:GetText()) end
+        input:SetScript("OnEnterPressed",submit)
+        input:SetScript("OnEscapePressed",function() input:ClearFocus() end)
+        caption(button(p,277,89,61,submit),shared.mint.."+ Add")
+        text(p,14,118,328):SetText(muted.."Name, ID or text*   /   Tab to fill")
+        text(p,352,92,266):SetText(muted.."Click name / right-click ID")
+        p.count=text(p,352,118,262);p.empty=text(p,14,150,328)
+        for i=1,12 do
+            local b=CreateFrame("Button",nil,p);p.rules[i]=b
+            b:SetScript("OnClick",function() p.selected=i;redraw() end)
+            b:SetSize(324,23);b:SetPoint("TOPLEFT",14,-146-(i-1)*25);b.bg=fill(b,.045,.086,.125)
+            b.icon=rect(b,2,2,19,19,1,1,1);b.icon:SetDrawLayer("ARTWORK")
+            b.name=text(b,25,3,204)
+            local function move(d)
+                local a=config().rules
+                if not a[i] or d~=0 and not a[i+d] then return end
+                UI.remember()
+                if d==0 then table.remove(a,i) else a[i],a[i+d]=a[i+d],a[i] end
+                p.selected=i+d;changed()
+            end
+            b.up=button(b,232,0,28,function() move(-1) end);caption(b.up,"^","Move up")
+            b.down=button(b,262,0,28,function() move(1) end);caption(b.down,"v","Move down")
+            caption(button(b,292,0,28,function() move(0) end),"|cffff9077X","Remove")
+        end
+        for i=1,12 do
+            local b=button(p,352,146+(i-1)*25,260,function(self,mouse)
+                add(mouse=="RightButton" and self.id and tostring(self.id) or self.effect,self.art)
+            end)
+            p.live[i]=b;b:RegisterForClicks("LeftButtonUp","RightButtonUp")
+            b.icon=rect(b,1,1,20,20,1,1,1);b.icon:SetDrawLayer("ARTWORK")
+            b.label:ClearAllPoints();b.label:SetPoint("LEFT",25,0);b.label:SetWidth(178);b.origin=text(b,203,2,54,"RIGHT")
+            b:SetScript("OnEnter",function(self)
+                UI.hover(self,true)
+                if UI.tips("editor") then
+                    GameTooltip:SetOwner(self,"ANCHOR_RIGHT");UI.spellTip(self.id,self.effect);GameTooltip:Show()
+                end
+            end)
+        end
+        text(p,14,452,600):SetText(muted.."Mine = active   /   Yours = recent   /   Book = spell suggestion")
+        p.footer=text(p,14,486,490)
+        caption(button(p,510,482,103,function() p.offset=0;scan() end),"Refresh")
+        stylePanel(p)
+        p:EnableMouseWheel(true)
+        p:SetScript("OnMouseWheel",function(self,d) self.offset=math.max(0,self.offset-d*4);scan() end)
+        p:SetScript("OnHide",function()
+            input:ClearFocus();p.book=nil
+            if GameTooltip then
+                for _,b in ipairs(p.live) do UI.clearHelp(b) end
+            end
+        end)
+    end
+    panel.buff=buff==true;panel.selected=1
+    panel.input:SetText("");panel.input:ClearFocus()
+    panel.offset=0;panel.notice=nil;panel:Show()
+    scan();redraw()
+end
 end
 function UI.targetDebuffs(f,c,now,demo,hostile)
     local side=f.side
@@ -138,13 +654,19 @@ function UI.targetDebuffs(f,c,now,demo,hostile)
         side.guid=guid;side.due=now+.5
         local n,size=0,c.sideSize
         local style=shared.db.hud.auraStyle
+        local pool,used
+        local base=size
+        if not demo and UnitDebuff then
+            pool,used=gather(side,"target",c,now,c.sideCount,false)
+            for i=1,used do size=math.max(size,prioritySize(pool[i].rule,base)) end
+        end
         local below=c.debuffBelow~=false
         local gap=below and style.gap or 3
         local pitch=size+gap
         local rows=math.max(1,math.floor((f.baseHeight+gap)/pitch))
         local cols=math.max(1,math.floor((f:GetWidth()+gap)/pitch))
         local reverse=below and style.debuffFlow==2
-        local function add(name,icon,count,expires,index,id,duration)
+        local function add(name,icon,count,expires,index,id,duration,rule)
             n=n+1
             local b=side.slots[n]
             if not b then
@@ -166,6 +688,8 @@ function UI.targetDebuffs(f,c,now,demo,hostile)
                 b.x=x;b.y=y;b.anchor=point
                 b:ClearAllPoints();b:SetPoint(point,side,point,x,y)
             end
+            b.priorityRule=rule
+            local size=prioritySize(rule,base)
             if b.size~=size or b.style~=style.style or b.zoom~=style.zoom or b.fontSize~=style.size then
                 b.size=size;b.style=style.style;b.zoom=style.zoom;b.fontSize=style.size
                 b:SetSize(size,size);UI.styleTargetAura(b)
@@ -183,34 +707,10 @@ function UI.targetDebuffs(f,c,now,demo,hostile)
                 add(name,tex,i,now+i*4,i,id,20)
                 if n>=c.sideCount then break end
             end
-        elseif UnitDebuff then
-            -- Retain native order and tooltip indices. On overflow, displace
-            -- the last outside effect before dropping one of our own.
-            side.pool=side.pool or {}
-            local pool,used,mine=side.pool,0,0
-            local prioritize=c.sidePriority and not c.sideMine
-            for i=1,40 do
-                local name,_,tex,count,_,duration,expires,owner,_,_,id=UnitDebuff("target",i)
-                if not name then break end
-                local own=ownEffect(owner)
-                if liveEffect(expires,now) and (own or not c.sideMine) and (own or used<c.sideCount) then
-                    if used==c.sideCount then
-                        local last=used
-                        while pool[last].own do last=last-1 end
-                        local reuse=pool[last]
-                        for j=last,used-1 do pool[j]=pool[j+1] end
-                        pool[used]=reuse
-                    else used=used+1 end
-                    local a=pool[used] or {}
-                    pool[used]=a;a.duration=duration
-                    a.name,a.tex,a.count,a.expires,a.index,a.id,a.own=name,tex,count,expires,i,id,own
-                    if own then mine=mine+1 end
-                    if used==c.sideCount and (not prioritize or mine==used) then break end
-                end
-            end
+        elseif pool then
             for i=1,used do
                 local a=pool[i]
-                add(a.name,a.tex,a.count,a.expires,a.index,a.id,a.duration)
+                add(a.name,a.tex,a.count,a.expires,a.index,a.id,a.duration,a.rule)
                 if a.expires and a.expires>now then side.due=math.min(side.due,a.expires) end
             end
         end
@@ -239,7 +739,8 @@ function UI.targetDebuffs(f,c,now,demo,hostile)
         local b=side.slots[i]
         local style=shared.db.hud.auraStyle
         local left=b.expires and b.expires-now or 0
-        local seconds=c.sideTimers and style.timers and left>0 and (left>=3600 and math.ceil(left/3600).."h" or clockText(left)) or ""
+        priorityPaint(b,b.priorityRule,left,now)
+        local seconds=b.priorityRule and UI.priorityTime(b.priorityRule,left) or c.sideTimers and style.timers and left>0 and (left>=3600 and math.ceil(left/3600).."h" or clockText(left)) or ""
         if b.lastSeconds~=seconds then
             b.lastSeconds=seconds;b.time:SetText(seconds);show(b.plate,seconds~="")
             if b.time.SetTextColor then
@@ -251,14 +752,14 @@ function UI.targetDebuffs(f,c,now,demo,hostile)
         if line then b.progress:SetWidth(math.max(1,b.size*math.min(1,left/b.span))) end
     end
 end
-local function row(f,c,list,n,y,w,start,total)
-    local pitch=iconSide(c)+c.gap
+local function row(f,c,list,n,y,w,start,total,side)
+    local pitch=side+c.gap
     total=total or n
     for i,b in ipairs(list) do
         if i>n then b:Hide()
         else
             local index=(start or 0)+i
-            local x=(w-total*pitch+c.gap)/2+(c.flow==2 and total-index or index-1)*pitch
+            local x=(w-total*pitch+c.gap)/2+(c.flow==2 and total-index or index-1)*pitch+(side-b.side)/2
             if b.ex~=x or b.ey~=y then
                 b:ClearAllPoints();b:SetPoint("TOPLEFT",x,-y);b.ex=x;b.ey=y
             end
@@ -293,33 +794,21 @@ function UI.enemyUpdate(f,now,demo)
         weak="Weak: Fire"
     else
         if maxGood>0 then
-            for i=1,c.timedOnly and 40 or maxGood do
+            for i=1,40 do
                 local name,_,tex,count,_,_,expires,_,_,_,id=UnitBuff(u,i)
                 if not name then break end
-                if not c.timedOnly or expires and expires>now then
+                if liveEffect(expires,now) and (not c.timedOnly or expires and expires>now) then
                     good=good+1;entry(f,c,good,true,UI.auraArt(tex,id,name),count,expires,now,u,i,id,name)
                     if good>=maxGood then break end
                 end
             end
         end
         if maxBad>0 or c.weak then
-            for i=1,40 do
-                local name,_,tex,count,_,_,expires,owner,_,_,id=UnitDebuff(u,i)
-                if not name then break end
-                if c.weak and not weak then
-                    local element=name:match("^([%a]+) [Vv]ulnerability$")
-                    if element then
-                        for _,school in ipairs(schools) do
-                            if element==school then weak="Weak: "..school.." (debuff)";break end
-                        end
-                    end
-                end
-                if bad<maxBad and liveEffect(expires,now) and (not c.timedOnly or expires and expires>now) and (not c.watchOnly or UI.watched[id])
-                    and (not c.mine or ownEffect(owner)) then
-                    bad=bad+1;entry(f,c,bad,false,UI.auraArt(tex,id,name),count,expires,now,u,i,id,name)
-                end
-                if bad>=maxBad and (not c.weak or weak) then break
-                end
+            local pool
+            pool,bad,weak=gather(f,u,c,now,maxBad,true)
+            for i=1,bad do
+                local a=pool[i]
+                entry(f,c,i,false,UI.auraArt(a.tex,a.id,a.name),a.count,a.expires,now,u,a.index,a.id,a.name,a.rule)
             end
         end
         if c.weak and not weak then
@@ -330,7 +819,12 @@ function UI.enemyUpdate(f,now,demo)
             weak=f.resHint
         end
     end
-    local custom=not demo and not UI.saved and not UI.unlocked and (c.attach or f.token) and C_NamePlate and C_NamePlate.GetNamePlateForUnit and UI.plateAnchor(C_NamePlate.GetNamePlateForUnit(u))
+    local plate
+    if (c.attach or f.token) and not (UI.saved or UI.unlocked) then
+        plate=f.nativePlate or (C_NamePlate and C_NamePlate.GetNamePlateForUnit and C_NamePlate.GetNamePlateForUnit(u))
+        if not plate and u=="target" then plate=UI.targetPlate end
+    end
+    local custom=not demo and plate and UI.plateAnchor(plate)
     local target=UI.widgets.target
     local paired=u=="target" and not f.token and not demo and not UI.saved and not UI.unlocked
         and target and target.cfg and active(target.cfg) and target.badgeText and target.badgeText~=""
@@ -338,11 +832,13 @@ function UI.enemyUpdate(f,now,demo)
     local info=c.weak and weak or ""
     local compact=c.iconMode==1
     local count=compact and good+bad or math.max(good,bad)
-    local w=math.max(label~="" and 132 or 0,info~="" and 156 or 0,6+count*(iconSide(c)+c.gap)-c.gap)
+    local side=iconSide(c)
+    for i=1,bad do side=math.max(side,f.slots[i].side) end
+    local w=math.max(label~="" and 132 or 0,info~="" and 156 or 0,6+count*(side+c.gap)-c.gap)
     local first,n,second,m=f.benefits,good,f.slots,bad
     if c.badFirst then first,n,second,m=second,m,first,n end
-    local y=row(f,c,first,n,3,w,0,compact and count)
-    y=math.max(y,row(f,c,second,m,compact and 3 or y,w,compact and n or 0,compact and count))
+    local y=row(f,c,first,n,3,w,0,compact and count,side)
+    y=math.max(y,row(f,c,second,m,compact and 3 or y,w,compact and n or 0,compact and count,side))
     if y==3 and label=="" and info=="" then f.info:Hide();f.weak:Hide();f:Hide();return end
     if not f.token and not f.plateDemo then
         local bare=not not (paired and info=="" and shared.db.hud.surfaces.plates.preset==1)
@@ -361,15 +857,14 @@ function UI.enemyUpdate(f,now,demo)
         else t:Hide() end
     end
     f.empty:Hide();f:SetSize(w,y+2)
-    local plate
-    if (c.attach or f.token) and not (UI.saved or UI.unlocked) then
-        plate=C_NamePlate and C_NamePlate.GetNamePlateForUnit and C_NamePlate.GetNamePlateForUnit(u)
-        if not plate and u=="target" then plate=UI.targetPlate end
-    end
     if plate then
         local yOffset=c.yOffset+(custom and custom.config.fontSize+4+custom.config.nameGap+custom.config.frameSize or 0)
         if ProjectEbonhold and ProjectEbonhold.IsChampionPlate and ProjectEbonhold.IsChampionPlate(plate) then yOffset=yOffset+24 end
-        f:ClearAllPoints();f:SetPoint("BOTTOM",custom or plate,"TOP",0,yOffset);f.onPlate=true
+        local host=custom or plate
+        if not f.token or f.auraHost~=host or f.auraOffset~=yOffset then
+            f:ClearAllPoints();f:SetPoint("BOTTOM",host,"TOP",0,yOffset);f.onPlate=true
+            if f.token then f.auraHost=host;f.auraOffset=yOffset end
+        end
     elseif f.token then f:Hide();return
     elseif f.onPlate then f.onPlate=false;place(f) end
     f:Show()

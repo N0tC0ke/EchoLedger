@@ -49,9 +49,9 @@ local function check()
    local x,y=-b.pt[4]*s,-b.pt[5]*s
    assert(x>=-.001 and y>=-.001 and x+30*s<=170.001 and y+30*s<=79.901)
    for _,r in ipairs(cells) do
-    assert(math.abs(r[1]-x)>=30*s-.001 or math.abs(r[2]-y)>=30*s-.001)
+    assert(x+30*s<=r[1]+.001 or r[1]+r[3]<=x+.001 or y+30*s<=r[2]+.001 or r[2]+r[3]<=y+.001)
    end
-   cells[#cells+1]={x,y}
+   cells[#cells+1]={x,y,30*s}
   end
  end
 end
@@ -125,5 +125,47 @@ function UnitXPMax()return 500 end
 function over:IsVisible()return true end
 driver.scripts.OnUpdate(driver,.15);assert(owner==over and owner)
 over=nil;driver.scripts.OnUpdate(driver,.15);assert(not owner)
+local function click(b,mouse) b.scripts.OnClick(b,mouse or "LeftButton") end
+local live=EchoLedgerFights.meter.hud
+local before=UnitBuff
+local function playerBuffs(u,i)
+ if i==1 then return "Stone Armor",nil,"armor",1,nil,40,now+15,"player",nil,nil,7001 end
+ if i==2 then return "Storm Ward",nil,"ward",1,nil,30,now+9,"player",nil,nil,7002 end
+end
+UnitBuff=playerBuffs
+function BuffButton1:GetID()return 1 end
+function BuffButton2:GetID()return 2 end
+function GetNumSpellTabs()return 1 end
+function GetSpellTabInfo()return "Storm",nil,0,1 end
+function GetSpellName()return "Stormstrike" end
+function GetSpellTexture()return "book" end
+function GetSpellLink()return "|Hspell:12345|h[Stormstrike]|h" end
+function InCombatLockdown()return true end
+cmd("buffprio")
+local panel=EchoLedgerDebuffPriority
+assert(panel.buff and panel.live[2].id==7002)
+panel.input:SetText("storm")
+panel.input.scripts.OnTabPressed()
+assert(panel.input:GetText()=="Storm Ward" and panel.live[2].id==12345)
+click(panel.live[1])
+local r=live.buffPriority.rules[1]
+assert(r.name=="storm ward" and panel.sample:IsShown())
+click(panel.styleButtons[1]);click(panel.styleButtons[2]);click(panel.styleButtons[3]);click(panel.styleButtons[4])
+assert(r.size==42 and r.tint==2 and r.glow==3 and r.timer==2)
+panel.scripts.OnUpdate(panel,.3)
+assert(panel.sample.ledgerAuraFX:IsShown() and panel.time.caption)
+function InCombatLockdown()return false end
+panel:Hide()
+for _,b in ipairs(all) do b:Hide() end
+BuffButton1:Show();BuffButton2:Show()
+h.buffFlow=1;post()
+assert(BuffButton2.scale>BuffButton1.scale)
+assert(BuffButton2.pt[4]*BuffButton2.scale<BuffButton1.pt[4]*BuffButton1.scale)
+check()
+h.buffFlow=2;post();check()
+assert(BuffButton2.pt[4]==0)
+live.buffPriority.enabled=false;post()
+assert(math.abs(BuffButton2.scale-BuffButton1.scale)<.001)
+UnitBuff=before
 """)
 print("Crowded aura grids, deferred native layout, protected icons and passive hover passed.")

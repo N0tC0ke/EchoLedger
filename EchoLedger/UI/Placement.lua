@@ -892,6 +892,50 @@ do
         return blocked
     end
     local enchants,groupIcon={},{}
+    -- Only use the variable-width path for matching buffs. Reuse coordinates between passes.
+    local plan,order,weights,baseSizes={},{},{},{}
+    local function prepareBuffs(opts)
+        if not opts.enabled or not UnitBuff or #opts.rules==0 then return end
+        local unit=UnitHasVehicleUI and UnitHasVehicleUI("player") and "vehicle" or "player"
+        local any
+        for i,b in ipairs(buffs) do
+            local index=b.GetID and b:GetID() or 0
+            local name,_,_,_,_,_,_,_,_,_,id=UnitBuff(unit,index>0 and index or i)
+            local rule,n=UI.priorityMatch(opts,name,id)
+            order[b]=i;weights[b]=n or 99;baseSizes[b]=rule and UI.prioritySize(rule)
+            if rule then any=true end
+        end
+        if any then
+            table.sort(buffs,function(a,b)
+                if weights[a]==weights[b] then return order[a]<order[b] end
+                return weights[a]<weights[b]
+            end)
+        end
+        return any
+    end
+    local function pack(a,width,height,scale)
+        local gap=math.floor(a.gap*scale+.5)
+        local base=math.max(1,math.floor(a.iconSize*scale+.5))
+        local y=0
+        local function put(b,x,top,size)
+            local p=plan[b] or {};plan[b]=p;p.x=x;p.y=top;p.size=size
+        end
+        if groupIcon[1] then put(groupIcon[1],0,0,base) end
+        local function line(list,flow,reserve)
+            local occupied=reserve and base+gap or 0
+            local row=reserve and base or 0
+            for _,b in ipairs(list) do
+                local d=list==buffs and baseSizes[b] and math.max(1,math.floor(baseSizes[b]*scale+.5)) or base
+                if occupied+d>width then y=y+row+gap;occupied=0;reserve=false;row=0 end
+                if d>width or y+d>height then return false end
+                local x=flow==1 and (-width+occupied+d-(reserve and base+gap or 0)) or -occupied
+                put(b,x,y,d);occupied=occupied+d+gap;row=math.max(row,d)
+            end
+            if row>0 then y=y+row+gap end
+            return true
+        end
+        return base<=width and line(buffs,a.buffFlow,groupIcon[1]) and line(harmful,a.debuffFlow) and y-gap<=height
+    end
     function UI.flowAuras()
         local a=shared.db.hud.auraStyle
         local custom=replacing("Buffs") and BuffFrame and BuffFrame.GetWidth
@@ -911,6 +955,7 @@ do
         if groupLocked or weaponLocked or buffLocked or debuffLocked then return end
         -- DragonUI pins ConsolidatedBuffs to the top right regardless of
         -- SetPoint. Reserve that exact cell instead of inserting a ghost slot.
+        local variable=prepareBuffs(shared.db.hud.buffPriority)
         local pinned=#groupIcon
         for i=#enchants,1,-1 do table.insert(buffs,1,enchants[i]) end
         if #buffs+#harmful+pinned==0 then return end
@@ -918,7 +963,18 @@ do
         if mover and mover.sizing then width=mover:GetWidth();height=mover:GetHeight() end
         local gap=a.gap
         local size,cols,rows
-        for side=math.floor(a.iconSize*a.scale+.5),1,-1 do
+        if variable then
+            if not pack(a,width,height,a.scale) then
+                local lo,hi=0,a.scale
+                for pass=1,7 do
+                    local mid=(lo+hi)*.5
+                    if pack(a,width,height,mid) then lo=mid else hi=mid end
+                end
+                if not pack(a,width,height,lo) then return end
+            end
+            size,cols,rows=1,1,1
+        end
+        for side=variable and 0 or math.floor(a.iconSize*a.scale+.5),1,-1 do
             gap=math.min(math.floor(a.gap*a.scale+.5),math.floor(side/3))
             cols=math.floor((width+gap)/(side+gap))
             if cols>0 then
@@ -934,13 +990,15 @@ do
                     for j=1,b:GetNumPoints() do moved[b][j]={b:GetPoint(j)} end
                 end
                 local scale=b.GetEffectiveScale and b:GetEffectiveScale()/UIParent:GetEffectiveScale() or b:GetScale()
-                local factor=size/math.max(b:GetWidth(),b:GetHeight())
+                local p=variable and plan[b]
+                local factor=(p and p.size or size)/math.max(b:GetWidth(),b:GetHeight())
                 if math.abs(scale-factor)>.0001 then b:SetScale(b:GetScale()*factor/scale) end
                 local cell=i-1
                 if list==buffs and pinned>0 and (flow~=1 or cell>=cols-1) then cell=cell+1 end
                 local col=cell%cols
                 local x=(flow==1 and -width+size+col*(size+gap) or -col*(size+gap))/factor
                 local y=-(offset+math.floor(cell/cols))*(size+gap)/factor
+                if p then x=p.x/factor;y=-p.y/factor end
                 local pt,parent,rel,dx,dy=b:GetPoint(1)
                 if b:GetNumPoints()~=1 or pt~="TOPRIGHT" or parent~=anchor or rel~="TOPRIGHT"
                     or math.abs((dx or 0)-x)>.05 or math.abs((dy or 0)-y)>.05 then

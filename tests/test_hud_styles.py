@@ -74,6 +74,25 @@ local function update()
 end
 update()
 assert(t.side.count==4 and t.side.slots[2].note.caption=="2")
+local normal=UnitDebuff
+function UnitDebuff(u,i)
+ if i==6 then return "Frostbrand Attack",nil,"frost",1,nil,8,now+4,nil,nil,nil,8034 end
+ return normal(u,i)
+end
+SlashCmdList.ECHOLEDGERPANEL("priority")
+local p=EchoLedgerDebuffPriority
+local pr=EchoLedgerArchive().meter.hud.debuffPriority
+assert(p:IsShown() and p.live[6].id==8034)
+p.live[6].scripts.OnClick(p.live[6],"RightButton")
+assert(pr.enabled and pr.rules[1].id==8034)
+update()
+assert(t.side.slots[1].tipIndex==6 and t.side.slots[1].tipName=="Frostbrand Attack")
+p.live[3].scripts.OnClick(p.live[3],"LeftButton")
+p.rules[2].up.scripts.OnClick(p.rules[2].up)
+p.switches.only.scripts.OnClick(p.switches.only)
+update();assert(t.side.count==2 and t.side.slots[1].tipIndex==3 and t.side.slots[2].tipIndex==6)
+p.switches.only.scripts.OnClick(p.switches.only)
+pr.enabled=false;p:Hide();UnitDebuff=normal;update()
 assert(t.side.sideAnchor=="TOPLEFT" and t.side.relative=="BOTTOMLEFT")
 local style=EchoLedgerFights.meter.hud.auraStyle
 assert(t.side.slots[2].x==t.cfg.sideSize+style.gap and t.side.slots[2].y==0)
@@ -89,10 +108,12 @@ style.debuffFlow=1;t.cfg.debuffBelow=false;update()
 assert(t.side.sideAnchor=="TOPRIGHT" and t.side.relative=="TOPLEFT")
 t.cfg.debuffBelow=true;update()
 assert(t.rankBG:IsShown() and not t.lastDanger and t.badge.caption:find("Rare"))
+assert(t.rankKind=="rare" or t.rankKind=="rareelite")
 rank="elite";level=43;t.cfg.sideMine=true;update()
 assert(t.side.count==1 and t.side.slots[1].tipIndex==2 and t.side.slots[2].hidden)
 assert(t.lastDanger and t.badge.caption:find("!") and t.badge.caption:find("+3",1,true))
 rank="worldboss";level=40;step();assert(t.lastDanger and t.badge.caption:find("Boss") and t.side.relative=="BOTTOMLEFT")
+assert(t.rankKind=="boss" and t.rankArt:IsShown())
 rank="normal";level=-1;step();assert(t.lastDanger and not t.badge.caption:find("Boss"))
 rank="normal";level=40;step();assert(not t.lastDanger and t.rankBG.hidden)
 level=43;t.cfg.dangerGap=5;step();assert(not t.lastDanger)
@@ -113,5 +134,15 @@ t.cfg.sidePriority=true;t.cfg.sideCount=1;sources[2]="party2";update()
 assert(t.side.count==1 and slots[1].tipIndex==5 and slots[2].hidden)
 sources={};update();assert(t.side.count==0 and t.side.hidden)
 hostile=false;step();assert(t.side.hidden and t.badge.hidden)
+assert(t.rankArt.hidden and not t.rankKind and t.rankPad==0)
+do
+ local prev=InCombatLockdown
+ function InCombatLockdown()return true end
+ local e=EchoLedgerOptions
+ cmd("ui")
+ for name,b in pairs(e.nav) do b.scripts.OnClick(b);assert(not e.hidden,name) end
+ e.cancel.scripts.OnClick(e.cancel)
+ InCombatLockdown=prev
+end
 """)
 print("Chat rows, linked items, inventory layouts, target effects and warnings passed")

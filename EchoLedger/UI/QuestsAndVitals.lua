@@ -31,18 +31,20 @@ local function nearby(now)
         end
         for i=1,math.min(60,#list+10) do
             local u="nameplate"..i
-            if UnitExists(u) then shared.tokens[u]=true end
+            if not shared.tokens[u] and UnitExists(u) then shared.tokens[u]=true end
         end
     end
-    UI.drawPlates(now)
+    local collect=(c.nearby or c.attach) and not UI.saved and not UI.unlocked and active(c)
+        and C_NamePlate and C_NamePlate.GetNamePlateForUnit
+    UI.drawPlates(now,collect)
     local n=0
-    if (c.nearby or c.attach) and not UI.saved and active(c) and C_NamePlate and C_NamePlate.GetNamePlateForUnit then
-        for token in pairs(shared.tokens) do
-            local p=C_NamePlate.GetNamePlateForUnit(token)
-            if not p or not p:IsVisible() or not UnitExists(token) then shared.tokens[token]=nil
-            elseif UnitIsUnit(token,"target") then UI.targetPlate=p
-            elseif c.nearby and UnitCanAttack("player",token) then
-                local custom=UI.plateAnchor(p)
+    if collect then
+        for token,p in pairs(shared.tokens) do
+            shared.tokens[token]=true
+            local custom=UI.plateAnchor(p)
+            if (custom and custom.selected) or (not custom and UnitIsUnit(token,"target")) then
+                UI.targetPlate=p
+            elseif n<12 and c.nearby and UnitCanAttack("player",token) then
                 if not custom or custom.config.detail~=3 then
                     n=n+1
                     local f=shared.platePool[n]
@@ -51,23 +53,26 @@ local function nearby(now)
                         f.empty=text(f,4,0,120);f.key="plates"
                         shared.platePool[n]=f
                     end
-                    if f.cfg~=c then
+                    local guid=custom and custom.guid or UnitGUID(token)
+                    local changed=f.cfg~=c or f.version~=UI.plateVersion
+                    if changed then
                         f.cfg=c;f:SetScale(c.scale);f:SetAlpha(c.opacity/100)
                     end
                     -- UNIT_AURA invalidates this immediately. Retain a staggered
                     -- fallback for clients that omit off-target aura events.
-                    if f.token~=token or f.version~=UI.plateVersion or f.host~=custom or shared.auraDirty[token] or now>=f.nextScan then
+                    if changed or f.token~=token or f.host~=custom or f.nativePlate~=p
+                        or f.hostGUID~=guid or shared.auraDirty[token] or now>=f.nextScan then
                         f.token=token;f.version=UI.plateVersion;f.host=custom
+                        f.nativePlate=p;f.hostGUID=guid
                         f.nextScan=now+.28+(n%4)*.045
                         shared.auraDirty[token]=nil
                         timerUpdate(f,now,false)
                     end
-                    if n>=12 then break end
                 end
             end
         end
     end
-    for i=n+1,#shared.platePool do shared.platePool[i]:Hide();shared.platePool[i].token=nil end
+    for i=n+1,#shared.platePool do UI.clearPlateAuras(shared.platePool[i]) end
 end
 function EchoLedgerHudProc(name,count)
     if not shared.db or not shared.db.hud or shared.db.hud.alerts.hidden then return end
@@ -183,7 +188,7 @@ local function cleanPanel(key)
             f.page=clamp((f.page or 1)-d,1,f.pages or 1);f.due=0
         end)
         f.next=button(f,4,1,52,function() f.page=(f.page or 1)%math.max(1,f.pages or 1)+1;f.due=0 end,true)
-        f.log=button(f,62,1,45,function() if ToggleQuestLog and not locked() then ToggleQuestLog() end end,true)
+        f.log=button(f,62,1,45,function() if ToggleQuestLog then ToggleQuestLog() end end,true)
         caption(f.log,gold.."Log","Open quest log")
     end
 end
@@ -191,7 +196,7 @@ local function panelFont(obj,c,size,outline)
     local font=c.typeface or c.font
     local path=font==1 and fontRoot.."consola.ttf" or font==2 and "Fonts\\FRIZQT__.TTF" or "Fonts\\ARIALN.TTF"
     local flags=outline and "OUTLINE" or ""
-    if not obj:SetFont(path,size,flags) then obj:SetFont("Fonts\\FRIZQT__.TTF",size,flags) end
+    if not obj:SetFont(UI.skinFont(path),size,flags) then obj:SetFont("Fonts\\FRIZQT__.TTF",size,flags) end
 end
 UI.plateFont=panelFont
 -- Three recycled lines, updated only while a heal is visible.
@@ -277,7 +282,7 @@ local function drawProgress(f)
     local w=c.width-2*pad
     f:SetSize(c.width,2*pad+rows*h+(rows-1)*c.gap)
     if shared.db.hud.surfaces.progress.preset==1 then
-        f.bg:SetTexture(.025,.038,.06,UI.minimal(c) and .12 or c.bg/100)
+        if not UI.skinPanel(f,UI.minimal(c) and .12 or c.bg/100,"header") then f.bg:SetTexture(.025,.038,.06,UI.minimal(c) and .12 or c.bg/100) end
         for _,edge in ipairs(f.trim) do show(edge,c.border and shared.db.hud.edge and not UI.minimal(c)) end
     end
     if not f.rest then
@@ -365,7 +370,7 @@ local function questLayout(f,c)
             f.amounts[i]=t;panelFont(t,c,c.fontSize,c.outline)
         elseif f.amounts[i] then f.amounts[i]:Hide() end
     end
-    f.bg:SetTexture(.025,.038,.06,UI.minimal(c) and .12 or c.bg/100)
+    if not UI.skinPanel(f,UI.minimal(c) and .12 or c.bg/100,"header") then f.bg:SetTexture(.025,.038,.06,UI.minimal(c) and .12 or c.bg/100) end
     for _,edge in ipairs(f.trim) do show(edge,c.border and shared.db.hud.edge and not UI.minimal(c)) end
 end
 -- Only tint the counter. Use the same graded text colors as the palette swatches.

@@ -192,7 +192,7 @@ function UI.classTotem(i,fallback)
     end
     return fallback,UI.known[fallback],nil
 end
-local queued={}
+local queued,plans={},{}
 local function pick(i,id)
     if UI.saved or UI.unlocked then return end
     local page=MultiCastActionBarFrame and MultiCastActionBarFrame.currentPage or 1
@@ -201,6 +201,7 @@ local function pick(i,id)
         if old and old.id==id and old.page==page then
             queued[i]=nil;say("Totem change cancelled.")
         else
+            if plans[page] and i<=4 then plans[page][i]=nil;if not next(plans[page]) then plans[page]=nil end end
             queued[i]={id=id,page=page}
             say((id==0 and "Clear slot" or GetSpellInfo(id)).." queued for after combat. Select again to cancel.")
         end
@@ -223,8 +224,30 @@ local function pick(i,id)
     return true
 end
 function UI.flushRack()
-    if locked() or not next(queued) then return end
+    if locked() or not (next(queued) or next(plans)) then return end
+    if next(plans) and (UI.saved or UI.unlocked) then return end
     local page=MultiCastActionBarFrame and MultiCastActionBarFrame.currentPage or 1
+    -- Apply explicit editor changes only to the requested learned Call, then restore the active set.
+    if next(plans) then
+        local skipped=0
+        for p=1,3 do
+            local plan=plans[p]
+            if plan then
+                plans[p]=nil
+                local ready=false
+                for _,id in ipairs(choices(5)) do
+                    if calls[p]==id and (UI.usingRack() or classRack()) then ready=pick(5,id);break end
+                end
+                for i,id in pairs(plan) do
+                    local known=id==0
+                    if ready then for _,v in ipairs(choices(i)) do if v==id then known=true end end end
+                    if not ready or not known or not pick(i,id) then skipped=skipped+1 end
+                end
+            end
+        end
+        if MultiCastActionBarFrame and MultiCastActionBarFrame.currentPage~=page then pick(5,calls[page]) end
+        if skipped>0 then say("Skipped "..skipped.." unavailable totem changes.") end
+    end
     -- Apply assignments to the set the player was viewing, then switch sets.
     for i=1,5 do
         local job=queued[i]
@@ -232,10 +255,11 @@ function UI.flushRack()
             queued[i]=nil
             local known=job.id==0
             for _,id in ipairs(choices(i)) do if id==job.id then known=true end end
-            if known and (UI.usingRack() or classRack()) and (i==5 or page==job.page) then pick(i,job.id)
+            if known and (UI.usingRack() or classRack()) and (i==5 or page==job.page and MultiCastActionBarFrame and MultiCastActionBarFrame.currentPage==page) then pick(i,job.id)
             else say("Skipped a queued change because the spell or Call set changed.") end
         end
     end
+    UI.refreshCalls()
 end
 local fly
 -- The client exposes the current native page. Read other pages only on
@@ -253,16 +277,30 @@ local function currentPage()
     return MultiCastActionBarFrame and MultiCastActionBarFrame.currentPage or 1
 end
 local function editable()
-    return not locked() and not UI.saved and not UI.unlocked and (UI.usingRack() or classRack())
+    return not UI.saved and not UI.unlocked and (UI.usingRack() or classRack())
 end
 local function selectPage(p)
     if not editable() or not learnedPage(p) then return end
+    if locked() then return true end
     if currentPage()~=p and not pick(5,calls[p]) then return end
     return currentPage()==p
+end
+local function setSlot(p,i,id)
+    if not editable() or not learnedPage(p) then return end
+    if not locked() then return currentPage()==p and pick(i,id) end
+    plans[p]=plans[p] or {}
+    plans[p][i]=id
+    if queued[i] and queued[i].page==p then queued[i]=nil end
+    return true
 end
 local function shortName(id)
     if id==0 then return "Empty" end
     return id and (GetSpellInfo(id) or "?"):gsub(" Totem$","") or "Inspect"
+end
+local function manaLabel(id)
+    if not id or id==0 then return "" end
+    local _,_,_,cost=GetSpellInfo(id)
+    return cost and "|cff86caff"..cost or ""
 end
 local function drawEditor()
     local e=editor
@@ -280,33 +318,40 @@ local function drawEditor()
                 local view=UI.rackConfig(i,c)
                 if not view.suggested then id=view.spell end
             end
+            local pending=plans[p] and plans[p][i]
+            if pending then id=pending end
             if e.preview==p then id=e.plan[i] end
             b.id=known and id or nil
+            local selected=e.page==p and e.element==i
+            UI.chrome(b.bg,selected and "selected" or active and "control" or "row")
             caption(b,not known and muted.."-" or e.preview==p and gold..(id and shortName(id) or "Keep current")
-                or (active and shared.mint or "|cffe4f2ff")..shortName(id))
+                or (pending and gold or active and shared.mint or "|cffe4f2ff")..shortName(id))
             if b.id and b.id>0 then b.icon:SetTexture((select(3,GetSpellInfo(b.id))));b.icon:Show() else b.icon:Hide() end
         end
     end
     for _,b in ipairs(e.options) do b:Hide() end
     show(e.apply,e.preview~=nil);show(e.cancel,e.preview~=nil)
-    local height=232
+    local height=208
     if e.preview then
         e.status:SetText(gold.."Preview only  /  "..presets[e.preview][1].."  /  Set "..e.preview)
     elseif e.element then
         local i=e.element
-        e.status:SetText("Set "..e.page.."   /   "..e.elements[i].."   /   Choose to save immediately")
+        e.status:SetText(shared.mint..e.elements[i].."  /  Set "..e.page.."|r    Select to save   /   Blue = mana")
         local list={0}
         for _,id in ipairs(choices(i)) do list[#list+1]=id end
         for n,id in ipairs(list) do
             local b=e.options[n]
             if not b then
-                b=button(e,14+(n-1)%3*191,226+math.floor((n-1)/3)*28,186,function(self)
-                    if e.page~=currentPage() or not selectPage(e.page) or not pick(e.element,self.id) then
+                b=button(e,14+(n-1)%3*191,204+math.floor((n-1)/3)*26,186,function(self)
+                    if not setSlot(e.page,e.element,self.id) then
                         say("Could not save. Select the slot again.")
                     end
                     e.element=nil;e.justSaved=true;drawEditor()
                 end)
-                e.options[n]=b;fill(b,.07,.14,.19)
+                e.options[n]=b;b.bg=fill(b,.07,.14,.19)
+                b.icon=rect(b,2,2,18,18,1,1,1);b.icon:SetDrawLayer("ARTWORK");UI.skinIcon(b,b.icon)
+                b.label:ClearAllPoints();b.label:SetPoint("LEFT",23,0);b.label:SetWidth(123)
+                b.cost=text(b,146,2,37,"RIGHT")
                 b:SetScript("OnEnter",function(self)
                     UI.hover(self,true)
                     if self.id>0 and UI.tips("totem"..e.element) then
@@ -314,41 +359,52 @@ local function drawEditor()
                     end
                 end)
             end
-            b.id=id;caption(b,id==0 and gold.."Clear slot" or shortName(id));b:Show()
+            b.id=id
+            local current=e.cells[e.page][i].id==id
+            UI.chrome(b.bg,current and "selected" or "control")
+            b.cost:SetText(manaLabel(id))
+            if id>0 then b.icon:SetTexture((select(3,GetSpellInfo(id)))) end
+            show(b.icon,id>0)
+            caption(b,id==0 and gold.."Clear slot" or (current and shared.mint or "|cffe4f2ff")..shortName(id));b:Show()
         end
-        height=height+math.ceil(#list/3)*28
+        height=height+math.ceil(#list/3)*26
     else
-        e.status:SetText("Choose a slot to edit. Click a Call name to inspect its native set.")
+        e.status:SetText(locked() and gold.."Gold slots apply after combat. Click Undo to clear the queue." or "Click a slot to swap. Hover for details. Mint marks your active Call.")
     end
-    e:SetHeight(height);e.justSaved=nil
+    show(e.clear,next(plans)~=nil);e:SetHeight(height);e.justSaved=nil
 end
-function UI.openCalls()
-    if not editable() then say("Enable Shaman controls or Clean view totem flyouts. Lock the HUD and leave combat to edit Calls.");return end
+function UI.refreshCalls()
+    if editor and editor:IsShown() then drawEditor() end
+end
+function UI.openCalls(element)
+    if not editable() then say("Enable Shaman controls or Clean view totem flyouts. Lock the HUD to edit Calls.");return end
     UI.closeRack()
     if not editor then
         local e=CreateFrame("Frame","EchoLedgerCallEditor",UIParent)
         editor=e;e:SetSize(598,232);e:SetPoint("CENTER");e:SetFrameStrata("DIALOG")
-        e:SetClampedToScreen(true);e:EnableMouse(true);fill(e,.017,.035,.057,.99)
+        e:SetScale(math.min(1,UIParent:GetWidth()/610,UIParent:GetHeight()/390))
+        e:SetClampedToScreen(true);e:EnableMouse(true);UI.chromeFill(e,"panel")
         e:SetMovable(true);e:RegisterForDrag("LeftButton")
         e:SetScript("OnDragStart",function(self) self:StartMoving() end)
         e:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
         if UISpecialFrames then table.insert(UISpecialFrames,"EchoLedgerCallEditor") end
         e.pages={};e.cells={};e.presets={};e.options={};e.elements={"Fire","Earth","Water","Air"}
         text(e,14,9,500,"LEFT","GameFontNormal"):SetText(shared.mint.."TOTEM SETS")
+        e.clear=button(e,428,4,110,function() plans={};drawEditor() end);caption(e.clear,"Undo queue")
         caption(button(e,545,6,40,function() e:Hide() end),"X")
-        for i,name in ipairs(e.elements) do text(e,12,62+(i-1)*27,65):SetText(muted..name) end
+        for i,name in ipairs(e.elements) do text(e,12,56+(i-1)*24,65):SetText(muted..name) end
         for p=1,3 do
             local x=78+(p-1)*170
-            local header=button(e,x,32,165,function()
+            local header=button(e,x,29,165,function()
                 if selectPage(p) then e.preview=nil;e.element=nil;drawEditor() end
             end)
             header.keepColor=true;e.pages[p]=header;e.cells[p]={}
             for i=1,4 do
-                local b=button(e,x,59+(i-1)*27,165,function()
+                local b=button(e,x,53+(i-1)*24,165,function()
                     if selectPage(p) then e.preview=nil;e.element=i;e.page=p;drawEditor() end
                 end)
-                e.cells[p][i]=b;b.keepColor=true;fill(b,.055,.105,.15)
-                b.icon=rect(b,2,2,18,18,1,1,1);b.icon:SetDrawLayer("ARTWORK")
+                e.cells[p][i]=b;b.keepColor=true;b.bg=fill(b,.055,.105,.15)
+                b.icon=rect(b,2,2,18,18,1,1,1);b.icon:SetDrawLayer("ARTWORK");UI.skinIcon(b,b.icon)
                 b.label:ClearAllPoints();b.label:SetPoint("LEFT",24,0);b.label:SetWidth(139)
                 b:SetScript("OnEnter",function(self)
                     UI.hover(self,true)
@@ -357,7 +413,7 @@ function UI.openCalls()
                     end
                 end)
             end
-            e.presets[p]=button(e,x,169,165,function()
+            e.presets[p]=button(e,x,151,165,function()
                 if not editable() or not learnedPage(p) then return end
                 e.element=nil;e.preview=p;e.plan={}
                 for i=1,4 do
@@ -372,22 +428,24 @@ function UI.openCalls()
                 drawEditor()
             end)
         end
-        e.status=text(e,14,201,570)
-        e.apply=button(e,403,198,85,function()
+        e.status=text(e,14,181,570)
+        e.apply=button(e,403,178,85,function()
             local p=e.preview
             if not p or not selectPage(p) then return end
             local count=0
             for i=1,4 do
-                if currentPage()==p and e.plan[i] and pick(i,e.plan[i]) then count=count+1 end
+                if e.plan[i] and setSlot(p,i,e.plan[i]) then count=count+1 end
             end
-            say("Set "..p.." updated "..count.." of 4 slots. Unavailable choices left unchanged.")
+            say("Set "..p..(locked() and " queued " or " updated ")..count.." of 4 slots. Unavailable choices left unchanged.")
             e.preview=nil;e.justSaved=true;drawEditor()
         end)
         caption(e.apply,shared.mint.."Apply")
-        e.cancel=button(e,492,198,90,function() e.preview=nil;drawEditor() end)
+        e.cancel=button(e,492,178,90,function() e.preview=nil;drawEditor() end)
         caption(e.cancel,"Cancel")
     end
-    editor.element=nil;editor.preview=nil;drawEditor();editor:Show()
+    editor.page=currentPage()
+    editor.element=type(element)=="number" and element<=4 and learnedPage(editor.page) and element or nil
+    editor.preview=nil;drawEditor();editor:Show()
 end
 function UI.closeCalls()
     if editor then editor:Hide() end
@@ -401,10 +459,10 @@ local function open(f)
     if not fly then
         fly=CreateFrame("Frame","EchoLedgerTotemPicker",UIParent)
         fly:SetFrameStrata("DIALOG");fly:SetClampedToScreen(true);fly:EnableMouse(true)
-        fly.buttons={};fill(fly,.015,.035,.048,.99)
+        fly.buttons={};UI.chromeFill(fly,"panel")
         local close=button(fly,2,1,36,UI.closeRack)
         caption(close,gold.."v","Close")
-        fly.setup=button(fly,42,1,178,UI.openCalls)
+        fly.setup=button(fly,42,1,178,function() UI.openCalls(fly.owner and fly.owner.index) end)
         caption(fly.setup,shared.mint.."Edit all sets")
     end
     local list=choices(f.index)
@@ -412,17 +470,21 @@ local function open(f)
     fly.page=MultiCastActionBarFrame and MultiCastActionBarFrame.currentPage or 1
     fly.owner=f;fly:ClearAllPoints();fly:SetPoint("BOTTOM",f.arrow,"TOP",0,1)
     local call=f.index==5
-    show(fly.setup,call)
-    fly:SetSize(call and 224 or 40,26+38*#list);fly:SetScale(f:GetScale())
+    local rows=math.min(8,math.max(1,#list))
+    local width=224*math.max(1,math.ceil(#list/rows))
+    show(fly.setup,true)
+    caption(fly.setup,shared.mint.."Edit sets   /   Call "..fly.page)
+    fly:SetSize(width,26+26*rows)
+    fly:SetScale(math.min(math.max(.85,f:GetScale()),UIParent:GetWidth()/width,UIParent:GetHeight()/(26+26*rows)))
     for _,b in ipairs(fly.buttons) do b:Hide() end
     for j,id in ipairs(list) do
         local b=fly.buttons[j]
         if not b then
             b=CreateFrame("Button",nil,fly);fly.buttons[j]=b
-            b:SetPoint("BOTTOM",0,3+(j-1)*38)
+            b:SetPoint("BOTTOMLEFT",2+math.floor((j-1)/8)*224,2+(j-1)%8*26)
             b.rim=fill(b,.1,.2,.17)
-            b.art=rect(b,2,2,32,32,1,1,1);b.art:SetDrawLayer("ARTWORK")
-            b.title=text(b,39,9,178,"LEFT")
+            b.art=rect(b,2,2,20,20,1,1,1);b.art:SetDrawLayer("ARTWORK");UI.skinIcon(b,b.art)
+            b.title=text(b,27,3,150,"LEFT");b.cost=text(b,178,3,38,"RIGHT")
             UI.highlight(b)
             local function drawHelp(self)
                 if not fly.owner or not UI.tips("totem"..fly.owner.index) then return end
@@ -443,11 +505,15 @@ local function open(f)
             end)
         end
         b.id=id
-        b:SetSize(call and 220 or 36,36);show(b.title,call)
-        if call then b.title:SetText(pageFor(id).."  "..(GetSpellInfo(id) or "Call")) end
+        b:SetSize(220,24)
+        local pending=queued[f.index] and queued[f.index].id==id and queued[f.index].page==fly.page
+        local current=f.cfg.spell==id and not f.cfg.suggested
+        local title=call and (pageFor(id).."  "..(GetSpellInfo(id) or "Call"):gsub("^Call of the ","")) or id==0 and "Clear slot" or shortName(id)
+        b.title:SetText((pending and gold or current and shared.mint or "|cffe4f2ff")..title)
+        b.cost:SetText(pending and gold.."Next" or manaLabel(id))
         b.art:SetTexture(id==0 and "Interface\\Buttons\\UI-GroupLoot-Pass-Up" or select(3,GetSpellInfo(id)))
-        if queued[f.index] and queued[f.index].id==id then b.rim:SetTexture(1,.68,.15,1)
-        elseif f.cfg.spell==id and not f.cfg.suggested then b.rim:SetTexture(.22,1,.46,1) else b.rim:SetTexture(.15,.26,.29,1) end
+        if pending then b.rim:SetTexture(.35,.22,.03,1)
+        elseif current then b.rim:SetTexture(.035,.29,.24,1) else b.rim:SetTexture(.05,.10,.15,1) end
         b:Show()
     end
     fly:Show()

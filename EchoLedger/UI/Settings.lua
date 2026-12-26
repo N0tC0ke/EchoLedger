@@ -141,6 +141,62 @@ local function panelSettings()
     end
     local colorsList={}
     for i,a in ipairs(palette) do colorsList[i]=a[2]..a[1] end
+    local function rankOptions(plate)
+        local icons=h.enemyIcons
+        toggle(icons,"enabled","Rank icons","Use separate symbols for enemy types. Actual raid markers are unchanged.")
+        items[#items].topic="Enemy icons"
+        toggle(icons,"plates","On nameplates")
+        toggle(icons,"target","On target")
+        toggle(icons,"focus","On focus")
+        toggle(icons,"iconsOnly","Replace rank text","Hide duplicate rank text only while an icon is shown. Keep levels and danger warnings.")
+        toggle(icons,"selectedOnly","Target plate only","Limit overhead rank icons to the selected enemy.")
+        toggle(icons,"neutral","Neutral creatures")
+        selectOpt(icons,"side","Icon position",{"Before name","After level"})
+        numberOpt(icons,"size","Plate icon size",10,24,1," px")
+        numberOpt(icons,"unitSize","Target / focus size",10,18,1," px")
+        numberOpt(icons,"gap","Icon spacing",0,10,1," px")
+        numberOpt(icons,"opacity","Icon opacity",25,100,5,"%")
+        toggle(icons,"mono","White icons","Keep the distinct shapes without category colors.")
+        if plate then
+            local choices={"Automatic"}
+            local pick=1
+            for i,key in ipairs(UI.rankTypes) do
+                choices[i+1]=UI.rankNames[i]
+                if key==UI.rankSample then pick=i+1 end
+            end
+            item("Sample icon",choices[pick],function(d)
+                UI.rankSample=UI.rankTypes[(pick-1+d)%#choices]
+                shared.render()
+            end,"Preview a category on the Enemy sample. Disabled categories stay hidden.")
+            UI.choice(items,choices,pick)
+        end
+        local hints={"Skull. World bosses and dungeon bosses recognized by Ledger.",
+            "Double chevron. Inferred from contact during a live boss fight. Rare ranks take priority.",
+            "Ring. Ordinary hostile NPCs.","Star. Rare enemies.","Winged gem. Rare elites.",
+            "Crown. Elite enemies.","Down chevron. Minor and trivial enemies.",
+            "Warning triangle. Replace the ordinary ring for unknown skull levels or high-level enemies."}
+        for i,key in ipairs(UI.rankTypes) do
+            toggle(icons,key,UI.rankNames[i].." icon",hints[i])
+            if i==1 then items[#items].topic="Types and colors" end
+            if key=="danger" then numberOpt(icons,"levelGap","Overlevel gap",1,10,1," levels") end
+            if not icons.mono then selectOpt(icons,key.."Color",UI.rankNames[i].." tint",colorsList) end
+        end
+        local hp=h.rankHealth
+        toggle(hp,"enabled","Rank health colors","Use the Sample icon selector to preview health colors, even with icons off.")
+        items[#items].topic="Rank health colors"
+        toggle(hp,"plates","Color nameplates")
+        toggle(hp,"target","Color target")
+        toggle(hp,"focus","Color focus")
+        toggle(hp,"selectedOnly","Selected plate only")
+        toggle(hp,"neutral","Color neutral plates")
+        toggle(hp,"low","Low HP takes priority","Keep low life alerts on plates and the last 25% of dynamic target and focus bars.")
+        toggle(hp,"threat","Threat takes priority","Allow existing aggro and rising threat colors to replace the rank color.")
+        for i,k in ipairs(UI.rankTypes) do
+            toggle(hp,k,UI.rankNames[i].." health",k=="add" and "Likely adds identified by contact in a boss fight." or nil)
+            selectOpt(hp,k.."Color",UI.rankNames[i].." bar color",colorsList)
+            if k=="danger" then numberOpt(hp,"levelGap","Overlevel HP gap",1,10,1," levels") end
+        end
+    end
     local key=mapping[shared.section]
     local c=key and cfg(key)
     local note="Scroll to browse. Use + or - to adjust."
@@ -214,6 +270,53 @@ local function panelSettings()
         item("Pet controls","Open",function() UI.openPage("Pet actions") end,nil,true)
         item("Forms / stances","Open",function() UI.openPage("Forms") end,nil,true)
         return items,info and UI.className.."   •   Uses class resources or Watch list." or "Original controls stay available. Unlock to move."
+    end
+    if shared.section=="Astral" then
+        local a=h.astral
+        local names={}
+        for i,v in ipairs(UI.astralTabs) do names[i]=v[2] end
+        local function launch(i)
+            item(names[i],"Open view",function() UI.openAstral(UI.astralTabs[i][1]) end,
+                "Preview using this draft. Close the guide to continue editing.",true)
+        end
+        selectOpt(a,"start","Start page",names)
+        numberOpt(a,"scale","Window scale",65,150,5,"%")
+        toggle(a,"tips","Guide tooltips")
+        numberOpt(a,"guideScale","Waypoint scale",60,175,5,"%")
+        launch(1)
+        toggle(a,"autoRequest","Request missing portals","Ask for a snapshot when opening an empty portal tracker.")
+        toggle(a,"localOnly","Start in this area","Filter to the currently displayed map on opening Portals.")
+        toggle(a,"playerTrail","Player breadcrumbs","Follow map search results and portals. Keep the camera behind your character. Dots show direction and ignore obstacles.")
+        numberOpt(a,"trailHeight","Trail below center",-100,300,5," px")
+        numberOpt(a,"trailLength","Trail length",80,300,5," px")
+        toggle(a,"markers","Nearby map markers","Keep the gold destination visible when hiding surrounding portals.")
+        numberOpt(a,"portalSeconds","Movement check",1,10,1," s")
+        selectOpt(a,"guideSeconds","Waypoint updates",{"Fast / 0.25 s","Normal / 0.5 s","Low / 1 s"})
+        launch(2)
+        toggle(a,"wantedOnly","Wishlist tomes only","Use Show all in the atlas to temporarily remove this filter.")
+        launch(3)
+        toggle(a,"showCompleted","Completed goals")
+        toggle(a,"showAvoid","Excluded Echoes")
+        launch(4)
+        toggle(a,"capture","Record Echo impact","Pause comparisons without changing DPS recording or deleting existing fights.")
+        numberOpt(a,"fights","Compare fights",10,60,10)
+        toggle(a,"zero","Zero damage Echoes")
+        selectOpt(a,"sort","Rank by",{"Total damage","Damage share","DPS","Name"})
+        launch(5)
+        toggle(a,"revives","Revive counters")
+        toggle(a,"resources","Draft resources","Rerolls, freezes and banishes.")
+        launch(6)
+        toggle(a,"guard","Protect affixes","Prevent merchant clicks and deletion for pending, unlearned and higher rank affixes in Ledger bags. Takes effect on Apply.")
+        toggle(a,"shortcut","Inventory shortcut","Show Anvil preview on eligible items in the middle-click menu.")
+        toggle(a,"reviewOnly","Needs review only","Show unlearned, higher rank and pending affixes. A directly selected bag item stays visible.")
+        launch(7)
+        toggle(a,"changesOnly","Changed talents only","Keep unmatched talent IDs visible so missing data is clear.")
+        launch(8)
+        numberOpt(a,"diagnosticSeconds","Refresh readings",1,10,1," s")
+        item("Restore defaults","Reset Astral",function()
+            change(function() h.astral=copy(UI.astralDefaults) end)
+        end,"Reset this page in the draft. Existing fights are kept.",true)
+        return items,"Open a view to preview. Apply saves your options."
     end
     if shared.section=="Performance" then
         item("Addon memory","Apply + open",function()
@@ -383,7 +486,66 @@ local function panelSettings()
         toggle(p,"commonRanks","Normal ranks","Also label normal, trivial and minor creatures.")
         toggle(p,"powerReverse","Power from right")
         toggle(p,"shortValues","Short HP / power")
+        toggle(p,"aggroText","Aggro warning text","Keep threat colors without the AGGRO label when off.")
+        rankOptions(true)
         return items,UI.plateKinds[k].."   •   Uses visible game nameplates."
+    end
+    if shared.section=="Motion" then
+        local names={"Original layout"}
+        for _,skin in ipairs(UI.skins) do names[#names+1]=skin.name end
+        local index=h.fullTheme or 0
+        item("Live theme",names[index+1],function(d)
+            change(function() h.fullTheme=(index+d)%#names end)
+        end,"Preview motion on a different theme.")
+        UI.choice(items,names,index+1)
+        toggle(h,"animateThemes","All theme motion","Stop all theme effects without changing individual settings.")
+        local c=h.themeMotion[index]
+        if c then
+            local fx=UI.motionEffects[index]
+            toggle(c,"enabled","Animate this theme")
+            items[#items].topic=UI.skins[index].name
+            toggle(c,"primary",fx[1]);toggle(c,"secondary",fx[2])
+            numberOpt(c,"speed","Speed",20,240,10,"%")
+            numberOpt(c,"size","Effect size",40,200,10,"%")
+            items[#items].tip="100% fits the panel. Resizing or scaling the panel also scales its effects."
+            numberOpt(c,"opacity","Brightness",5,100,5,"%")
+            numberOpt(c,"count","Effects per panel",1,8,1)
+            local tones={"Original","White"}
+            for _,label in ipairs(colorsList) do tones[#tones+1]=label end
+            selectOpt(c,"tint","Effect color",tones)
+            toggle(c,"windows","Menus and inventory");items[#items].topic="Where to animate"
+            toggle(c,"units","Unit frames")
+            toggle(c,"panels","HUD panels","Meter, stats, quests, chat, group, minimap and progress panels.")
+            toggle(c,"bars","Action bars")
+            item("Reset this theme","Reset motion",function()
+                change(function() h.themeMotion[index]=UI.motionDefaults() end)
+            end,"Only resets effects on this theme.",true)
+        end
+        selectOpt(h,"motionQuality","Effect budget",{"Low   12 at 12 Hz","Balanced   24 at 20 Hz","High   36 at 30 Hz"})
+        items[#items].topic="Performance across all themes"
+        selectOpt(h,"motionCombat","During combat",{"Normal","Reduce","Pause"})
+        toggle(h,"motionAdaptive","Adapt to FPS","Reduce below 40 FPS and pause below 22 FPS.")
+        return items,c and "Each theme remembers its own effects." or "Select a live theme to preview its motion."
+    end
+    if shared.section=="Themes" then
+        local function preview(index)
+            if h.fullTheme~=index then change(function() h.fullTheme=index end) end
+        end
+        for i,s in ipairs(UI.skins) do
+            local index=i
+            item(s.ink..s.name.."|r",h.fullTheme==i and "|cffffffff[ Active ]|r" or "|cffffffffPreview|r",
+                function() preview(index) end,s.hint,true)
+            items[#items].swatch="sample"..i
+        end
+        item("Original layout",h.fullTheme==0 and "Active" or "Restore style",function() preview(0) end,
+            "Return to your own colors and finishes without moving panels.",true)
+        toggle(h,"themeFrames","Panel artwork","Decorate HUD backgrounds. Disable to use your panel finishes.")
+        toggle(h,"themeGauges","Gauge textures","Use themed surfaces on health, resources and damage bars.")
+        toggle(h,"themeRims","Icon frames","Edge your actions, auras, class buttons and items.")
+        toggle(h,"themeType","Theme fonts","Use theme lettering for HUD labels. Keep your font sizes.")
+        toggle(h,"themeAccent","Theme accent","Use the theme accent for interface highlights.")
+        item("Animation settings","Motion",function() UI.openPage("Motion") end,"Configure the active theme's effects.",true)
+        return items,"Use Motion for effects. Apply to save."
     end
     if shared.section=="Colors" then
         selectOpt(h,"accent","Accent",colorsList)
@@ -398,12 +560,13 @@ local function panelSettings()
         end
         item("Reset colors","Reset",function() change(function()
             h.grade=1;h.saturation=100;h.brightness=100;h.contrast=100
-            h.buttonText=1;h.red=128;h.green=222;h.blue=238;h.accent=UI.classSpec[1]
+            h.windowStyle=1;h.buttonText=1;h.red=128;h.green=222;h.blue=238;h.accent=UI.classSpec[1]
         end) end,"Restore the class accent and neutral grade",true)
         local inks={"Default"}
         for _,name in ipairs(colorsList) do inks[#inks+1]=name end
         selectOpt(h,"buttonText","Button text",inks)
-        return items,"Affects HUD colors. Shift adjusts RGB by 1."
+        selectOpt(h,"windowStyle","Window theme",{"Astral","Midnight","Graphite"})
+        return items,h.fullTheme~=0 and "Themes is active. Restore original to use Window theme." or "Affects HUD colors. Shift adjusts RGB by 1."
     end
     if shared.section=="Party & raid" then
         local keys={"party","raid","group"}
@@ -543,11 +706,38 @@ local function panelSettings()
                 toggle(c,"tools","Map tools")
             end
             selectOpt(c,"shape","Shape",{"Square","Round"})
+            toggle(c,"miniHD","Ledger HD minimap","Square outdoor terrain. Turn off to see native gathering and tracking dots. Left-click to open the full HD map.")
             toggle(c,"zone","Zone name");toggle(c,"clock","Server clock")
             toggle(c,"coords","Coordinates");toggle(c,"border","Border")
             selectOpt(c,"accent","Accent",colorsList)
             numberOpt(c,"fontSize","Text size",9,16,1," px")
-            note="Clean buttons uses the footer. Click the date for Calendar or ... for map tools."
+            item("Zone map","Open",function() UI.zoneMap() end,"Open the combat map. Scroll to zoom at the cursor. Shift-click to pin, right-click to clear. Click the percentage to reset zoom.",true)
+            items[#items].topic="Zone map"
+            toggle(c,"ledgerM","M opens Ledger map","Toggle the HD map with M. Disable to restore your original binding.")
+            toggle(c,"mapKey","Also use world map key","Use your normal world map binding for Ledger. The World map button still opens the native map outside combat.")
+            numberOpt(c,"mapWidth","Zone map width",360,1050,30," px")
+            numberOpt(c,"mapOpacity","Zone map opacity",30,100,5,"%")
+            numberOpt(c,"mapPin","Marker size",8,28,2," px")
+            toggle(c,"mapParty","Party and raid markers")
+            toggle(c,"mapGuide","Astral destination")
+            toggle(c,"mapTerrain","Start with HD terrain")
+            toggle(c,"mapInstances","Dungeon and raid pins")
+            toggle(c,"mapFlights","Flight masters")
+            toggle(c,"mapBossPins","Boss pins")
+            toggle(c,"mapPortraits","Journal boss portraits")
+            toggle(c,"mapLockouts","Raid loot lockouts","A red cross means loot already claimed. It does not mark the boss dead in this run.")
+            toggle(c,"raidRooms","Estimated raid rooms","Use map room estimates for misplaced raid pins. Turn off to use the original journal coordinates.")
+            toggle(c,"mapObjectives","Highlight boss objectives")
+            toggle(c,"miniBossPins","Minimap boss pins")
+            numberOpt(c,"miniBossSize","Minimap boss size",10,26,1," px")
+            toggle(c,"bossArrow","Boss direction arrow")
+            toggle(c,"autoBoss","Next living boss after kill")
+            toggle(c,"bossRoutes","Follow corridor routes")
+            toggle(c,"zoneRouteLine","Zone map route line")
+            toggle(c,"miniRouteLine","Minimap route line")
+            toggle(c,"learnRoutes","Learn paths from movement")
+            toggle(c,"bossOpenMap","Open map on boss click")
+            note="Right-click ... for the zone map. Shift-click to pin. Right-click to clear."
         elseif key=="run" then
             numberOpt(c,"width",c.dock and "Detached width" or "Panel width",210,460,10," px")
             toggle(c,"ash","Soul Ash");toggle(c,"shards","Soul Shards")
@@ -624,6 +814,7 @@ local function panelSettings()
             toggle(c,"elements","Elements","Show damage school colors beside each skill and Echo. Hover for amounts.")
             toggle(h.healFX,"efficiency","Heal efficiency","Healing tab percentage shows effective healing divided by raw healing instead of share.")
             item("Healing visuals","Open",function() UI.openPage("Vitals");shared.edit.list:findLabel("Healing numbers") end,"Floating numbers, colors and incoming heals.",true)
+            toggle(c,"descriptions","Spell details","Include spell descriptions in meter tooltips when available.")
         elseif key=="stats" then
             selectOpt(shared.db,"page","Stats page",shared.pageNames())
             selectOpt(c,"layout","Layout",{"Grid","List","Wide","Vitals only"})
@@ -922,6 +1113,43 @@ local function panelSettings()
         item("Restore defaults","Reset bags",function()
             change(function() h.inventory=layoutDefaults().hud.inventory end)
         end,"Reset inventory appearance for this character.",true)
+        local tabs=UI.bagTabNames
+        local id=UI.editBagTab or 1
+        item("Edit tab",tabs[id],function(d)
+            UI.editBagTab=(id-1+d)%#tabs+1;shared.render()
+        end,"Choose which tab to customize.")
+        UI.choice(items,tabs,id);items[#items].topic="Inventory tab bar"
+        if id==9 then toggle(bag,"ahTab","AH visible")
+        else toggle(bag.tabHidden,id,"Hide "..tabs[id],"If every tab is hidden, Main stays available.") end
+        local order=UI.bagOrder(bag)
+        local token=("%X"):format(id)
+        local pos=order:find(token,1,true)
+        item("Tab position",pos,function(d)
+            change(function()
+                local stripped=order:gsub(token,"")
+                local n=(pos-1+d)%#tabs+1
+                bag.tabOrder=stripped:sub(1,n-1)..token..stripped:sub(n)
+            end)
+        end)
+        UI.choice(items,{"1","2","3","4","5","6","7","8","9","10"},pos)
+        toggle(bag.tabCompact,id,"Short label")
+        local tint=bag.tabTint[id] or 1
+        item("Tab color",accents[tint],function(d)
+            change(function() bag.tabTint[id]=(tint-1+d)%#accents+1 end)
+        end)
+        UI.choice(items,accents,tint)
+        selectOpt(bag,"tabFirst","Open on",tabs)
+        selectOpt(bag,"tabStyle","Tab style",{"Filled","Underline","Minimal"})
+        numberOpt(bag,"tabGap","Tab spacing",0,8,1," px")
+        numberOpt(bag,"tabWidth","Wrap below",42,96,2," px")
+        toggle(bag,"separateTomes","Separate tomes","Keep Echo tomes off Main and ordinary categories while the Tomes tab is visible.")
+        selectOpt(bag,"tomeFilter","Tome status",UI.tomeFilters)
+        item("Reset tab bar","Reset",function()
+            change(function()
+                local base=layoutDefaults().hud.inventory
+                for _,k in ipairs({"tabOrder","tabHidden","tabTint","tabCompact","tabFirst","tabStyle","tabGap","tabWidth","separateTomes","tomeFilter","ahTab","grid"}) do bag[k]=base[k] end
+            end)
+        end,nil,true)
         note="Drag header to move. Resize from any edge."
     elseif shared.section=="Bags & menu" and UI.menuPick then
         local menu,i=h.shortcuts,UI.menuPick
@@ -1254,6 +1482,20 @@ local function panelSettings()
             end,"Writes only when you Apply. Cancel keeps old slots.",true)
         end
         note="Only this character. Slots save with Apply."
+    end
+    if shared.section=="Target" or shared.section=="Nameplates" or shared.section=="Debuffs" then
+        item("Debuff priority","Edit list",function() UI.openPriority(false) end,"Rank effects by name or spell ID. Add from your target or use /ledger priority.",true)
+        items[#items].topic="Debuff priority"
+    end
+    if shared.section=="Buffs" then
+        item("Buff priority","Edit list",function() UI.openPriority(true) end,"Style and sort player buffs. Shortcut /ledger buffprio.",true)
+        items[#items].topic="Buff priority"
+    end
+    if shared.section=="Target" or shared.section=="Focus" then rankOptions(false) end
+    if shared.section=="Inventory" or shared.section=="Meter" or shared.section=="Minimap" then
+        local label=shared.section=="Inventory" and "Anvil" or shared.section=="Meter" and "Echo impact" or "Portals"
+        item("Astral settings",label,function() UI.astralSettings(label) end,"Jump to the matching Astral options.",true)
+        items[#items].topic="Related settings"
     end
     return items,note
 end

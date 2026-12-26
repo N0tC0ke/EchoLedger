@@ -29,6 +29,7 @@ local paintControls=shared.paintControls
 local applyBars=shared.applyBars
 
 local function applyLayout()
+    if UI.combatDraft and UI.saved then return end
     if UI.betaTargets then UI.restoreBetaHosts(true) end
     UI.plateVersion=(UI.plateVersion or 0)+1
     local run=shared.db.hud.run
@@ -125,7 +126,7 @@ function UI.bindSelect(frame,key,other)
         if tab and shared.edit.nav[tab] then shared.section=tab;UI.scrollRequest=0;shared.render() end
     end)
 end
-local function valid() return UI.saved and not locked() end
+local function valid() return UI.combatDraft or UI.saved and not locked() end
 local function change(fn)
     if not valid() then return end
     UI.remember();fn();applyLayout();shared.render()
@@ -196,14 +197,14 @@ local function slider()
     local p=CreateFrame("Frame","EchoLedgerScaleSlider",UIParent)
     p:SetFrameStrata("FULLSCREEN_DIALOG");p:SetClampedToScreen(true)
     p:SetSize(322,73);p:EnableMouse(true);p:EnableMouseWheel(true)
-    fill(p,.019,.036,.058,.99)
+    UI.chromeFill(p,"panel")
     rect(p,0,0,322,2,.29,.92,.78,1)
     p.title=text(p,10,7,212);UI.fonts[p.title]=nil
     p.value=text(p,224,7,54,"RIGHT");UI.fonts[p.value]=nil
     local entry=CreateFrame("EditBox",nil,p);p.entry=entry
     entry:SetAutoFocus(false);entry:SetNumeric(true);entry:SetMaxLetters(3)
     entry:SetFontObject(GameFontHighlight);entry:SetSize(54,22);entry:SetPoint("TOPLEFT",224,-4)
-    entry:SetTextInsets(6,4,0,0);fill(entry,.11,.21,.27,1);entry:Hide()
+    entry:SetTextInsets(6,4,0,0);UI.chromeFill(entry,"field");entry:Hide()
     local editValue=CreateFrame("Button",nil,p);editValue:SetSize(64,23);editValue:SetPoint("TOPLEFT",218,-4)
     fill(editValue,.1,.4,.45,.12)
     local function finish()
@@ -282,19 +283,19 @@ local function handle(f,key,name,tile,pin)
         b=CreateFrame("Button",nil,f);f.scaleHandle=b
         b:SetSize(21,21);b:RegisterForClicks("LeftButtonUp","RightButtonUp")
         b.scaleKey=key;b.tile=tile;b.pin=pin;b.scaleName=name
-        b.bg=fill(b,.025,.13,.17,.98)
+        b.bg=UI.chromeFill(b,"header")
         -- Diagonal arrows mark scale controls, distinct from resize grips.
         for _,v in ipairs({{3,8,2,5},{3,11,5,2},{8,3,5,2},{11,3,2,5},{5,9,2,2},{7,7,2,2},{9,5,2,2}}) do
             rect(b,v[1]+2,v[2]+2,v[3],v[4],.54,.99,.89,1):SetDrawLayer("ARTWORK")
         end
         b:SetScript("OnEnter",function()
-            b.bg:SetTexture(.04,.31,.34,1)
+            UI.chrome(b.bg,"selected")
             b.tip=name.."  "..percent(b).."%"
             b.hint="Click for 1% controls. Shift-wheel for 1%. Right-click resets."
             showButtonTip(b)
         end)
         b:SetScript("OnLeave",function()
-            b.bg:SetTexture(.025,.13,.17,.98)
+            UI.chrome(b.bg,"header")
             if GameTooltip:IsOwned(b) then GameTooltip:Hide() end
         end)
         b:SetScript("OnClick",function(_,mouse)
@@ -432,14 +433,17 @@ local function fixed(f,x,y,w,s,align)
     return t
 end
 local function control(f,x,y,w,label,fn,tip)
-    local b=button(f,x,y,w,fn)
+    local b=button(f,x,y,w,function(...) return UI.editorCall(fn,...) end)
     UI.fonts[b.label]=nil
     caption(b,label,tip or label)
-    b.bg=fill(b,.095,.15,.21,.97)
+    b.bg=UI.chromeFill(b,"control")
     return b
 end
 
 shared.applyLayout=applyLayout
+sections[#sections+1]="Astral"
+sections[#sections+1]="Themes"
+sections[#sections+1]="Motion"
 shared.sections=sections
 shared.mapping=mapping
 shared.valid=valid

@@ -8,6 +8,9 @@ Target Lua 5.1 and interface 30300. These are the interfaces this addon consumes
 | --- | --- | --- |
 | ADDON_LOADED | Match the addon name before reading SavedVariables. Stock mode skips registered startup callbacks. | [EchoLedger.lua](../EchoLedger/EchoLedger.lua) |
 | EbonAPI.State.WatchEchoes() | Request updates when available. An offer alone never grants ownership. | [Live.lua](../EchoLedger/Live.lua) |
+| SERVER_PERKS | Subscribe once. Consume owned and locked arrays together. Reconcile every minute when subscribed and retain the original one-second fallback otherwise. | [Live.lua](../EchoLedger/Live.lua) |
+| Portals.Open() | Cached list plus server map. Use the area's world bounds to project north and west onto map Y and X. Recheck availability after use. | [FieldData.lua](../EchoLedger/UI/FieldData.lua) |
+| Decoders 511, 514, 516 and 1300 | Guard quotes with bag, slot, link and timeout. Convert slots with Affixes.ServerPosition. Verify the returned specialization index before updating. | [FieldData.lua](../EchoLedger/UI/FieldData.lua) |
 | State.GetOwned(), State.GetLocked() | Read both lists. Each perks entry carries spellId and stack. Compare values because tables can change in place. Keep the highest stack for a repeated ID. | [Live.lua](../EchoLedger/Live.lua) |
 | EbonAPI.Decoders.subscribe(1293, receive) | Receive instance snapshots. Retry registration when the provider arrives late. | [DungeonsAndMap.lua](../EchoLedger/UI/DungeonsAndMap.lua) |
 | EbonAPI.Actions.RequestInstanceTracker | Request current instance state on entry when available. Keep journal browsing independent of the native window. | [DungeonsAndMap.lua](../EchoLedger/UI/DungeonsAndMap.lua) |

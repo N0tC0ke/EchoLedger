@@ -104,10 +104,14 @@ for _,f in ipairs(frames) do
  if f.scripts.OnEvent and f~=frames[1] then eventDriver=f end
 end
 eventDriver.scripts.OnEvent(nil,"PLAYER_REGEN_DISABLED")
+assert(not e.hidden and log.meter.hud.accent==2)
+click(e.cancel)
+open();assert(not e.hidden)
+nav("Style");inc(1);click(e.apply)
 assert(e.hidden and log.meter.hud.accent==2)
-open();assert(e.hidden)
 combat=false
 eventDriver.scripts.OnEvent(nil,"PLAYER_REGEN_ENABLED")
+assert(log.meter.hud.accent==3)
 assert(buttons[1].action==2)
 assert(oldArchive.meter.hud.bar1.hidden and oldArchive.meter.hud.watch[1]==324)
 assert(log.meter.hud.watch[1]==5277)
